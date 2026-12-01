@@ -39,15 +39,45 @@ LANGUAGE_MAP = {
     ".jsx": "jsx",
     ".tsx": "tsx",
     ".cs": "csharp",
+    ".ashx": "csharp",
+    ".asmx": "csharp",
     ".cshtml": "razor",
+    ".razor": "razor",
+    ".aspx": "razor",
+    ".ascx": "razor",
+    ".master": "razor",
+    ".vue": "razor",
+    ".svelte": "razor",
     ".html": "html",
     ".htm": "html",
     ".sql": "sql",
     ".ps1": "powershell",
     ".psm1": "powershell",
+    ".sh": "shell",
+    ".bash": "shell",
+    ".zsh": "shell",
+    ".bat": "batch",
+    ".cmd": "batch",
     ".md": "markdown",
     ".config": "xml",
     ".xml": "xml",
+    ".csproj": "xml",
+    ".vbproj": "xml",
+    ".props": "xml",
+    ".targets": "xml",
+    ".nuspec": "xml",
+    ".resx": "xml",
+    ".sln": "sln",
+    ".vb": "vb",
+    ".yaml": "yaml",
+    ".yml": "yaml",
+    ".toml": "config_text",
+    ".ini": "config_text",
+    ".cfg": "config_text",
+    ".prisma": "schema",
+    ".graphql": "schema",
+    ".gql": "schema",
+    ".proto": "schema",
     ".json": "json",
     ".css": "css",
     ".scss": "css",
@@ -219,11 +249,17 @@ class DependencyGraph:
         elif ctrl_candidate.lower() in self.files_lower:
             resolved.append(self.files_lower[ctrl_candidate.lower()])
 
-        # C# class/model/service/DAO name
+        # C# class/model/service/DAO name (y resolución de interfaz IFoo -> Foo)
         if cleaned in self.class_to_files:
             for cand in self.class_to_files[cleaned]:
                 if cand != importer:
                     resolved.append(cand)
+        if len(cleaned) > 2 and cleaned.startswith("I") and cleaned[1].isupper():
+            impl = cleaned[1:]
+            if impl in self.class_to_files:
+                for cand in self.class_to_files[impl]:
+                    if cand != importer:
+                        resolved.append(cand)
 
         return resolved
 

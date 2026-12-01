@@ -54,6 +54,82 @@ def test_real_symbols_and_compact_defaults() -> None:
         json.dumps(light)
 
 
+def test_csharp_and_extended_file_types() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        (root / "Controllers").mkdir()
+        (root / "Services").mkdir()
+        (root / "Models").mkdir()
+        (root / "Components").mkdir()
+
+        (root / "Models" / "PedidoDto.cs").write_text(
+            "namespace App.Models;\n"
+            "public class PedidoDto\n{\n"
+            "    public int Id { get; set; }\n"
+            "    public string ClienteNombre { get; set; }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        (root / "Services" / "PedidoService.cs").write_text(
+            "using App.Models;\n"
+            "namespace App.Services;\n"
+            "public interface IPedidoService { PedidoDto ObtenerPedido(int id); }\n"
+            "public class PedidoService : IPedidoService\n{\n"
+            "    public PedidoDto ObtenerPedido(\n"
+            "        int id)\n    {\n        return new PedidoDto();\n    }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        (root / "Controllers" / "PedidoController.cs").write_text(
+            "using App.Services;\n"
+            "namespace App.Controllers;\n"
+            "public class PedidoController\n{\n"
+            "    private readonly IPedidoService _svc;\n"
+            "    public PedidoController(IPedidoService svc) { _svc = svc; }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        (root / "App.csproj").write_text(
+            "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n"
+            "  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>\n"
+            "  <ItemGroup><PackageReference Include=\"Serilog.AspNetCore\" Version=\"8.0.0\" /></ItemGroup>\n"
+            "</Project>\n",
+            encoding="utf-8",
+        )
+        (root / "Components" / "Pedidos.razor").write_text(
+            "<h3>Listado de Pedidos</h3>\n@code { }\n",
+            encoding="utf-8",
+        )
+        (root / "docker-compose.yml").write_text(
+            "services:\n  api:\n    image: mcr.microsoft.com/dotnet/aspnet:8.0\n",
+            encoding="utf-8",
+        )
+        (root / "worker.go").write_text(
+            "// Worker de cola de pedidos\npackage main\nfunc ProcessQueue() {}\n",
+            encoding="utf-8",
+        )
+
+        pm = MODULE.ProjectMapper(root).generate_map()
+        by_path = {f["path"]: f for f in pm["files"]}
+
+        dto = by_path["Models/PedidoDto.cs"]
+        assert "ClienteNombre" in dto["keywords"]
+        assert dto["classes"][0]["properties"] == ["Id", "ClienteNombre"]
+
+        svc = by_path["Services/PedidoService.cs"]
+        assert any(f["name"] == "ObtenerPedido" for f in svc["functions"])
+
+        ctrl = by_path["Controllers/PedidoController.cs"]
+        assert "PedidoService" in ctrl["keywords"]
+        assert "Services/PedidoService.cs" in pm["dependency_graph"]["Controllers/PedidoController.cs"]
+
+        for p in ("App.csproj", "Components/Pedidos.razor", "docker-compose.yml", "worker.go"):
+            assert by_path[p]["summary"], f"Falta summary en {p}"
+            assert by_path[p]["context"], f"Falta context en {p}"
+            assert by_path[p]["keywords"], f"Faltan keywords en {p}"
+
+
 if __name__ == "__main__":
     test_real_symbols_and_compact_defaults()
+    test_csharp_and_extended_file_types()
     print("project mapper smoke test: ok")

@@ -173,6 +173,15 @@ TECH_SYNONYMS = {
     "error": ["exception", "fallo", "err"],
     "log": ["registro", "logger", "historial"],
     "doc": ["documentacion", "readme", "guide"],
+    "modelo": ["model", "entity", "entidad", "dto"],
+    "vista": ["view", "razor", "cshtml", "component"],
+    "view": ["vista", "razor", "cshtml"],
+    "repositorio": ["repository", "dao", "data"],
+    "dao": ["repository", "repositorio", "data"],
+    "viewmodel": ["dto", "model", "vista"],
+    "dto": ["model", "viewmodel", "entity"],
+    "entidad": ["entity", "model", "modelo"],
+    "entity": ["entidad", "model", "modelo"],
 }
 
 CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
@@ -203,6 +212,11 @@ def normalize_text(text: str) -> str:
     return text.lower()
 
 
+def _strip_accents(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
 def _stem(tok: str) -> str:
     if len(tok) > 4 and tok.endswith("es"):
         return tok[:-2]
@@ -214,8 +228,9 @@ def _stem(tok: str) -> str:
 def tokenize(text: str, stems: bool = True) -> list[str]:
     if not text:
         return []
-    clean = normalize_text(text)
-    spaced = CAMEL_BOUNDARY.sub(" ", clean)
+    # Separar límites CamelCase/PascalCase antes de pasar a minúsculas
+    deaccented = _strip_accents(text)
+    spaced = CAMEL_BOUNDARY.sub(" ", deaccented).lower()
     words = NON_ALNUM.sub(" ", spaced).split()
     tokens = []
     for w in words:
@@ -296,7 +311,11 @@ def extract_docstrings(entry: dict) -> str:
     return " | ".join(docs[:10])
 
 
-def flatten_file_entry(file_entry: dict, dependents: list[str] | None = None) -> str:
+def flatten_file_entry(
+    file_entry: dict,
+    dependents: list[str] | None = None,
+    depends_on: list[str] | None = None,
+) -> str:
     """Convierte una entrada de archivo en un texto estructurado y rico para embeddings."""
     path = file_entry.get("path", "")
     role = file_entry.get("role", "")
@@ -327,6 +346,8 @@ def flatten_file_entry(file_entry: dict, dependents: list[str] | None = None) ->
         parts.append(f"Documentación de símbolos: {docstrings}")
     if imports:
         parts.append(f"Importaciones: {', '.join(imports[:25])}")
+    if depends_on:
+        parts.append(f"Depende de: {', '.join(depends_on[:10])}")
     if dependents:
         parts.append(f"Utilizado por: {', '.join(dependents[:10])}")
     if complexity:
@@ -393,7 +414,7 @@ def compute_idf(docs_tokens: list[list[str]]) -> dict[str, float]:
 
 def sparse_from_fields(fields: dict[str, list[str]], idf: dict[str, float]) -> models.SparseVector:
     tf = Counter()
-    weights = {"symbols": 4, "path": 3, "context": 2, "summary": 2, "imports": 1, "dependents": 1}
+    weights = {"symbols": 4, "path": 3, "context": 2, "summary": 2, "imports": 1, "depends_on": 1, "dependents": 1}
     for name, toks in fields.items():
         w = weights.get(name, 1)
         for tok in toks:
@@ -537,6 +558,7 @@ class ProjectMapEngine:
         for entry in selected:
             path = entry.get("path", "")
             deps = sorted(dependents_map.get(path, []))
+            depends_on = sorted(dep_graph.get(path, []))
             rich_context = " ".join([
                 entry.get("role", ""),
                 entry.get("context", ""),
@@ -549,9 +571,10 @@ class ProjectMapEngine:
                 "context": tokenize(rich_context),
                 "summary": tokenize(entry.get("summary", "")),
                 "imports": tokenize(" ".join(entry.get("imports", []))),
+                "depends_on": tokenize(" ".join(depends_on)),
                 "dependents": tokenize(" ".join(deps)),
             })
-        return selected, dependents_map, fields_list
+        return selected, dependents_map, dep_graph, fields_list
 
     def index(self, force: bool = False, skip_junk: bool = True) -> None:
         file_hash = _get_file_hash(self.map_path)
@@ -564,14 +587,20 @@ class ProjectMapEngine:
                 pass
 
         collection_exists = self.client.collection_exists(self.collection_name)
-        if not force and collection_exists and state.get("map_hash") == file_hash and state.get("model") == self.embed_model:
+        if (
+            not force
+            and collection_exists
+            and state.get("map_hash") == file_hash
+            and state.get("model") == self.embed_model
+            and state.get("schema_version") == 2
+        ):
             cached_idf = state.get("idf")
             if isinstance(cached_idf, dict) and cached_idf:
                 self._idf = cached_idf
             info(f"Colección '{self.collection_name}' al día (sin cambios en {self.map_path}).")
             return
 
-        selected, dependents_map, fields_list = self._build_selected_and_fields(skip_junk=skip_junk)
+        selected, dependents_map, dep_graph, fields_list = self._build_selected_and_fields(skip_junk=skip_junk)
         if not selected:
             print("No hay documentos para indexar.", file=sys.stderr)
             return
@@ -583,7 +612,11 @@ class ProjectMapEngine:
         )
 
         texts = [
-            flatten_file_entry(entry, sorted(dependents_map.get(entry.get("path", ""), [])))
+            flatten_file_entry(
+                entry,
+                sorted(dependents_map.get(entry.get("path", ""), [])),
+                sorted(dep_graph.get(entry.get("path", ""), [])),
+            )
             for entry in selected
         ]
 
@@ -607,6 +640,7 @@ class ProjectMapEngine:
         for entry, fields, vec in zip(selected, fields_list, vectors):
             path = entry.get("path", "")
             deps = sorted(dependents_map.get(path, []))
+            depends_on = sorted(dep_graph.get(path, []))
             point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{self.project_name}:{path}"))
             points.append(
                 models.PointStruct(
@@ -630,6 +664,7 @@ class ProjectMapEngine:
                         "classes": [x.get("name") if isinstance(x, dict) else x for x in entry.get("classes", [])],
                         "complexity": entry.get("complexity", ""),
                         "size_lines": entry.get("size_lines", 0),
+                        "depends_on": depends_on,
                         "dependents": deps,
                     },
                 )
@@ -640,6 +675,7 @@ class ProjectMapEngine:
 
         state_file.write_text(
             json.dumps({
+                "schema_version": 2,
                 "map_hash": file_hash,
                 "model": self.embed_model,
                 "project": self.project_name,
@@ -666,7 +702,7 @@ class ProjectMapEngine:
             except Exception:
                 pass
 
-        _, _, fields_list = self._build_selected_and_fields(skip_junk=True)
+        _, _, _, fields_list = self._build_selected_and_fields(skip_junk=True)
         all_doc_tokens = [sorted(set(sum(f.values(), []))) for f in fields_list]
         self._idf = compute_idf(all_doc_tokens)
 
@@ -682,10 +718,10 @@ class ProjectMapEngine:
     def search(
         self,
         query: str,
-        top_k: int = 3,
+        top_k: int = 5,
         min_score: float = 0.2,
         include_meta: bool = False,
-        rel_cutoff: float = 0.6,
+        rel_cutoff: float = 0.45,
     ) -> list[dict]:
         query = query.strip()
         if not query:
@@ -697,6 +733,8 @@ class ProjectMapEngine:
 
         primary_tokens = tokenize(query, stems=False)
         primary_lower = {t.lower() for t in primary_tokens}
+        raw_lower = {w.lower() for w in NON_ALNUM.sub(" ", _strip_accents(query)).split() if len(w) > 1}
+        exact_terms = primary_lower | raw_lower
         primary_set = set(primary_tokens) | {_stem(t) for t in primary_tokens}
         query_tokens = expand_query_tokens(tokenize(query), self.custom_synonyms)
 
@@ -736,6 +774,7 @@ class ProjectMapEngine:
             ])))
             doc_summary = set(tokenize(payload.get("summary", "")))
             doc_imports = set(tokenize(" ".join(payload.get("imports", []))))
+            doc_depends_on = set(tokenize(" ".join(payload.get("depends_on", []))))
             doc_dependents = set(tokenize(" ".join(payload.get("dependents", []))))
 
             lex_score = 0.0
@@ -754,7 +793,7 @@ class ProjectMapEngine:
                 elif tok in doc_summary:
                     lex_score += 1.5 * w
                     matched.append(tok)
-                elif tok in doc_imports or tok in doc_dependents:
+                elif tok in doc_imports or tok in doc_depends_on or tok in doc_dependents:
                     lex_score += 1.0 * w
                     matched.append(tok)
 
@@ -764,7 +803,7 @@ class ProjectMapEngine:
             boost = 0.0
             boost_hits = []
             file_name = Path(payload.get("file", "")).stem.lower()
-            if file_name and file_name in primary_lower:
+            if file_name and file_name in exact_terms:
                 boost = 0.8
                 boost_hits.append(f"archivo {file_name}")
             else:
@@ -775,7 +814,7 @@ class ProjectMapEngine:
                 )
                 for label, items in symbol_groups:
                     hit = next(
-                        (s for s in items if isinstance(s, str) and s.lower() in primary_lower),
+                        (s for s in items if isinstance(s, str) and s.lower() in exact_terms),
                         None,
                     )
                     if hit is not None:
@@ -797,6 +836,7 @@ class ProjectMapEngine:
                 "classes": payload.get("classes", []),
                 "exports": payload.get("exports", []),
                 "imports": payload.get("imports", []),
+                "depends_on": payload.get("depends_on", []),
                 "dependents": payload.get("dependents", []),
                 "matched_tokens": sorted(set(matched)),
                 "matched_symbols": boost_hits,
@@ -817,17 +857,27 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def format_rag_context(results: list[dict], project_name: str) -> str:
+def format_rag_context(results: list[dict], project_name: str, include_deps: bool = True) -> str:
     """Genera contexto compacto (una línea por archivo) para inyectar en prompts de LLM."""
     if not results:
         return f"Sin resultados relevantes en '{project_name}'."
 
+    listed_files = {r.get("file") for r in results}
     lines = []
     for r in results:
-        symbols = [str(s) for s in (r.get("functions") or []) + (r.get("classes") or [])][:3]
+        symbols = [str(s) for s in (r.get("classes") or []) + (r.get("functions") or [])][:3]
         line = f"- `{r['file']}` — {_clip(r.get('summary', ''), 120)}"
         if symbols:
             line += f" [{', '.join(symbols)}]"
+        if include_deps:
+            neighbors = []
+            for dep in (r.get("depends_on") or []) + (r.get("dependents") or []):
+                if dep and dep not in listed_files and dep not in neighbors:
+                    neighbors.append(dep)
+                    if len(neighbors) >= 3:
+                        break
+            if neighbors:
+                line += f" | deps: {', '.join(neighbors)}"
         lines.append(line)
     return "\n".join(lines)
 
@@ -837,9 +887,10 @@ def build_parser() -> argparse.ArgumentParser:
         description="Búsqueda semántica híbrida (denso + sparse) y RAG sobre cualquier project_map.json con Qdrant."
     )
     parser.add_argument("query", nargs="*", help="Consulta en lenguaje natural")
-    parser.add_argument("--top-k", type=int, default=3, help="Cantidad de resultados (def: 3)")
+    parser.add_argument("--top-k", type=int, default=5, help="Cantidad de resultados (def: 5)")
     parser.add_argument("--min-score", type=float, default=0.2, help="Umbral mínimo de score combinado (def: 0.2)")
-    parser.add_argument("--rel-cutoff", type=float, default=0.6, help="Descarta resultados con score < rel*score_top (def: 0.6; 0 desactiva)")
+    parser.add_argument("--rel-cutoff", type=float, default=0.45, help="Descarta resultados con score < rel*score_top (def: 0.45; 0 desactiva)")
+    parser.add_argument("--no-deps", action="store_true", help="Oculta dependencias locales (deps:) en salida --rag")
     parser.add_argument("--include-meta", action="store_true", help="Incluye docs meta ([arquitectura]/[proyecto])")
     parser.add_argument("--verbose", action="store_true", help="Muestra mensajes informativos en stderr")
     parser.add_argument("--map", dest="map_path", default=DEFAULT_MAP_PATH, help="Ruta al archivo project_map.json (def: <raíz>/.agents/skills/project-mapper/resources/project_map.json)")
@@ -906,7 +957,7 @@ def main(argv: list[str] | None = None) -> int:
                 ensure_ascii=False, separators=(",", ":"),
             ))
         elif args.rag:
-            print(format_rag_context(results, engine.project_name))
+            print(format_rag_context(results, engine.project_name, include_deps=not args.no_deps))
         else:
             print(f'\nConsulta: "{q}" (Proyecto: {engine.project_name})')
             print("=" * 72)

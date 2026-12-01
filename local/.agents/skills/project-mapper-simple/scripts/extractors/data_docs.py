@@ -156,7 +156,7 @@ class MarkdownSymbolExtractor:
 
 
 class ConfigSymbolExtractor:
-    """Extract non-sensitive structural keys/sections from XML (.config) and JSON files."""
+    """Extract non-sensitive structural keys/sections from XML (.config/.csproj) and JSON files."""
 
     def __init__(self, content: str, path: Path, language: str):
         self.content = content
@@ -166,6 +166,7 @@ class ConfigSymbolExtractor:
     def extract(self) -> Dict[str, Any]:
         keys: List[str] = []
         notes: List[str] = []
+        references: List[str] = []
         title = self.path.name
 
         if self.language == "json":
@@ -196,8 +197,40 @@ class ConfigSymbolExtractor:
                     ],
                     limit=10,
                 )
-                keys = dedupe_keep_order(sections + app_keys + conn_names, limit=20)
-                if sections:
+                # .NET .csproj / .props / .targets
+                tfms = dedupe_keep_order(
+                    [
+                        (elem.text or "").strip()
+                        for elem in root.iter()
+                        if elem.tag.split("}")[-1] in ("TargetFramework", "TargetFrameworks") and (elem.text or "").strip()
+                    ],
+                    limit=4,
+                )
+                pkg_refs = dedupe_keep_order(
+                    [
+                        elem.attrib["Include"]
+                        for elem in root.iter()
+                        if elem.tag.split("}")[-1] == "PackageReference" and "Include" in elem.attrib
+                    ],
+                    limit=20,
+                )
+                proj_refs = dedupe_keep_order(
+                    [
+                        elem.attrib["Include"].replace("\\", "/")
+                        for elem in root.iter()
+                        if elem.tag.split("}")[-1] == "ProjectReference" and "Include" in elem.attrib
+                    ],
+                    limit=15,
+                )
+                references.extend(proj_refs)
+                keys = dedupe_keep_order(tfms + pkg_refs + proj_refs + sections + app_keys + conn_names, limit=25)
+                if tfms:
+                    notes.append("TargetFramework: " + ", ".join(tfms))
+                if pkg_refs:
+                    notes.append("PackageReference: " + ", ".join(pkg_refs[:10]))
+                if proj_refs:
+                    notes.append("ProjectReference: " + ", ".join(proj_refs[:8]))
+                if sections and not (tfms or pkg_refs):
                     notes.append("Secciones XML: " + ", ".join(sections[:8]))
                 if app_keys:
                     notes.append("AppSettings keys: " + ", ".join(app_keys[:10]))
@@ -207,13 +240,92 @@ class ConfigSymbolExtractor:
                 pass
 
         return {
-            "imports": [],
+            "imports": pkg_refs if self.language == "xml" and "pkg_refs" in locals() else [],
             "classes": [],
             "functions": [],
             "exports": [],
             "title": title,
             "header_doc": "",
-            "references": [],
+            "references": references,
             "context_notes": notes,
             "keywords": keys,
+        }
+
+
+class GenericTextExtractor:
+    """Fallback extractor for YAML, TOML, shell, schemas, .sln, .vb, Go, Rust, Java, and unknown text files."""
+
+    DECL_RE = re.compile(
+        r"^[ \t]*(?:export\s+|public\s+|private\s+|internal\s+|async\s+|static\s+)*"
+        r"(?P<kind>class|interface|struct|enum|type|model|message|service|func|function|def|fn|sub)\s+"
+        r"(?P<name>[A-Za-z_][\w]*)",
+        re.MULTILINE | re.IGNORECASE,
+    )
+    YAML_KEY_RE = re.compile(r"^([A-Za-z_][\w.-]{1,40})\s*:", re.MULTILINE)
+    SLN_PROJ_RE = re.compile(r'Project\([^)]+\)\s*=\s*"([^"]+)"\s*,\s*"([^"]+)"')
+
+    def __init__(self, content: str, path: Path, language: str, include_lines: bool):
+        self.content = content
+        self.path = path
+        self.language = language
+        self.include_lines = include_lines
+
+    def extract(self) -> Dict[str, Any]:
+        comment_prefix = "#" if self.language in ("yaml", "shell", "config_text", "ruby") else "'" if self.language == "vb" else "//"
+        header_doc = extract_header_comment(self.content, comment_prefix)
+        classes: List[Dict[str, Any]] = []
+        functions: List[Dict[str, Any]] = []
+        notes: List[str] = []
+        keywords: List[str] = []
+
+        if self.language == "sln":
+            projs = self.SLN_PROJ_RE.findall(self.content)
+            names = [p[0] for p in projs]
+            paths = [p[1].replace("\\", "/") for p in projs]
+            if names:
+                notes.append("Proyectos en solución: " + ", ".join(names[:12]))
+            keywords = dedupe_keep_order(names + paths, limit=25)
+            return {
+                "imports": paths[:15],
+                "classes": [],
+                "functions": [],
+                "exports": names[:15],
+                "title": self.path.name,
+                "header_doc": header_doc,
+                "references": paths[:15],
+                "context_notes": notes,
+                "keywords": keywords,
+            }
+
+        for match in self.DECL_RE.finditer(self.content):
+            kind = match.group("kind").lower()
+            name = match.group("name")
+            line_no = self.content[: match.start()].count("\n") + 1
+            sym = compact_symbol({"name": name, "kind": kind, "line": line_no}, self.include_lines)
+            if kind in ("func", "function", "def", "fn", "sub"):
+                functions.append(sym)
+            else:
+                classes.append(sym)
+
+        top_keys: List[str] = []
+        if self.language in ("yaml", "config_text"):
+            top_keys = dedupe_keep_order(self.YAML_KEY_RE.findall(self.content), limit=20)
+            if top_keys:
+                notes.append("Claves principales: " + ", ".join(top_keys[:10]))
+
+        if not notes and header_doc:
+            notes.append(clip_text(header_doc, 160))
+
+        decl_names = [c["name"] for c in classes] + [f["name"] for f in functions]
+        keywords = dedupe_keep_order(decl_names + top_keys, limit=25)
+        return {
+            "imports": [],
+            "classes": classes[:20],
+            "functions": functions[:30],
+            "exports": dedupe_keep_order(decl_names, limit=20),
+            "title": self.path.name,
+            "header_doc": header_doc,
+            "references": [],
+            "context_notes": notes,
+            "keywords": keywords,
         }

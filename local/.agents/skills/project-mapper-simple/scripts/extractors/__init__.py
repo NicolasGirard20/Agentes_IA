@@ -106,6 +106,13 @@ def infer_role(rel_path: str, language: str, extracted: Dict[str, Any]) -> str:
         return "Módulo C#"
 
     if language in ("razor", "html"):
+        ext = Path(norm).suffix.lower()
+        if ext == ".razor":
+            return "Componente Blazor"
+        if ext in (".aspx", ".ascx", ".master"):
+            return "Vista ASP.NET WebForms"
+        if ext in (".vue", ".svelte"):
+            return f"Componente {ext.lstrip('.').title()}"
         if "_layout" in stem:
             return "Layout compartido Razor"
         if stem.startswith("_"):
@@ -121,12 +128,29 @@ def infer_role(rel_path: str, language: str, extracted: Dict[str, Any]) -> str:
         return "Script / Migración SQL"
     if language == "powershell":
         return "Script PowerShell"
+    if language == "shell":
+        return "Script Shell"
+    if language == "batch":
+        return "Script Batch Windows"
     if language == "markdown":
         return "Documentación Markdown"
     if language in ("xml", "json"):
+        ext = Path(norm).suffix.lower()
+        if ext in (".csproj", ".vbproj"):
+            return "Proyecto .NET"
+        if ext in (".props", ".targets"):
+            return "MSBuild Props/Targets"
         if "config" in stem or lower.endswith(".config"):
             return "Configuración"
         return "Datos / Configuración"
+    if language == "sln":
+        return "Solución Visual Studio (.sln)"
+    if language == "vb":
+        return "Módulo VB.NET"
+    if language in ("yaml", "config_text"):
+        return "Configuración YAML/Texto"
+    if language == "schema":
+        return "Esquema / Contrato API"
     if language == "css":
         return "Hoja de estilos CSS"
     if language == "python":
@@ -206,6 +230,7 @@ def extract_file_info(content: str, path: Path, language: str, include_lines: bo
     from .csharp import CSharpSymbolExtractor
     from .data_docs import (
         ConfigSymbolExtractor,
+        GenericTextExtractor,
         MarkdownSymbolExtractor,
         PowerShellSymbolExtractor,
         SqlSymbolExtractor,
@@ -230,12 +255,4 @@ def extract_file_info(content: str, path: Path, language: str, include_lines: bo
     if language in ("xml", "json"):
         return ConfigSymbolExtractor(content, path, language).extract()
 
-    return {
-        "imports": [],
-        "classes": [],
-        "functions": [],
-        "exports": [],
-        "references": [],
-        "context_notes": [],
-        "keywords": [],
-    }
+    return GenericTextExtractor(content, path, language, include_lines).extract()

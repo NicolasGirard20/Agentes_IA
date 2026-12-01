@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de Eficiencia, Tokens y Aprendizaje — Agentes_IA</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #131722;
+    --card: #191f2e;
+    --bd: #273045;
+    --tx: #e6ebf5;
+    --mu: #8e9ab3;
+    --ac: #6ea8fe;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --purp: #c084fc;
+    --cyan: #22d3ee;
+    --pink: #f472b6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13.5px/1.45 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--tx); }
+
+  header.top {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding: 12px 18px; border-bottom: 1px solid var(--bd); background: var(--panel);
+  }
+  header.top h1 { margin: 0; font-size: 17px; letter-spacing: -0.01em; }
+  header.top .sub { color: var(--mu); font-size: 12px; flex: 1; min-width: 240px; }
+
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; border: 1px solid var(--bd); background: var(--card); }
+  .pill.IDLE { color: var(--mu); }
+  .pill.RUNNING { color: var(--ac); border-color: var(--ac); }
+  .pill.DONE { color: var(--ok); border-color: var(--ok); }
+  .pill.BLOCKED { color: var(--bad); border-color: var(--bad); }
+
+  button, select, input {
+    background: #10141f; color: var(--tx); border: 1px solid var(--bd);
+    border-radius: 6px; padding: 6px 10px; font: inherit;
+  }
+  button { cursor: pointer; background: var(--card); transition: border-color .15s, background .15s; }
+  button:hover:not(:disabled) { border-color: var(--ac); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.pri { background: var(--ac); color: #091224; border-color: var(--ac); font-weight: 600; }
+  button.ok { background: var(--ok); color: #052010; border-color: var(--ok); font-weight: 600; }
+
+  .layout {
+    display: grid; grid-template-columns: 350px minmax(420px, 1fr) 430px;
+    gap: 12px; padding: 12px; height: calc(100vh - 58px); min-height: 680px;
+  }
+  @media (max-width: 1240px) { .layout { grid-template-columns: 1fr; height: auto; } }
+
+  .col {
+    background: var(--panel); border: 1px solid var(--bd); border-radius: 10px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .col-h {
+    padding: 10px 12px; border-bottom: 1px solid var(--bd);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-weight: 600; font-size: 13px; background: rgba(255,255,255,0.02);
+  }
+  .scroll { padding: 12px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 10px; }
+
+  .sec { background: var(--card); border: 1px solid var(--bd); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }
+  .sec h3 { margin: 0; font-size: 12px; color: var(--ac); text-transform: uppercase; letter-spacing: .04em; }
+  label.fld { display: grid; gap: 3px; font-size: 12px; color: var(--mu); }
+  label.chk { display: flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  .list-btns { display: grid; gap: 5px; }
+  .list-btn {
+    text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 9px; font-size: 12px;
+  }
+  .list-btn.active { border-color: var(--ac); background: rgba(110,168,254,.13); }
+  .tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: #0f131d; border: 1px solid var(--bd); color: var(--mu); white-space: nowrap; }
+  .tag.ok { color: var(--ok); border-color: rgba(74,222,128,.45); }
+  .tag.bad { color: var(--bad); border-color: rgba(248,113,113,.45); }
+  .tag.warn { color: var(--warn); border-color: rgba(251,191,36,.45); }
+
+  .strat-card {
+    border: 1px solid var(--bd); border-radius: 8px; padding: 9px; background: #121723; display: grid; gap: 7px;
+  }
+  .strat-card.a { border-left: 3px solid var(--ac); }
+  .strat-card.b { border-left: 3px solid var(--ok); }
+  .strat-title { font-weight: 700; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; }
+
+  .slider-row { display: grid; grid-template-columns: 1fr 68px; gap: 8px; align-items: center; }
+  input[type="range"] { padding: 0; accent-color: var(--ac); }
+
+  /* Centro */
+  .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .verdict {
+    border: 1px solid var(--ac); background: rgba(110,168,254,.08);
+    border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px;
+  }
+  .verdict.win-b { border-color: var(--ok); background: rgba(74,222,128,.08); }
+  .verdict.blocked { border-color: var(--bad); background: rgba(248,113,113,.08); }
+  .verdict-h { font-weight: 700; font-size: 13.5px; }
+  .verdict-d { font-size: 12px; color: var(--mu); }
+
+  .kpi-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .kpi { background: var(--card); border: 1px solid var(--bd); border-radius: 6px; padding: 7px 9px; }
+  .kpi .k { font-size: 10.5px; color: var(--mu); }
+  .kpi .v { font-size: 13px; font-weight: 700; margin-top: 2px; }
+  .kpi .s { font-size: 11px; color: var(--mu); margin-top: 1px; }
+
+  /* Carril de fases */
+  .lane { display: grid; gap: 6px; }
+  .phase-row {
+    display: grid; grid-template-columns: 148px 1fr 1fr; gap: 8px; align-items: stretch;
+    background: #101521; border: 1px solid var(--bd); border-radius: 7px; padding: 7px 9px;
+    transition: border-color .2s, background .2s;
+  }
+  .phase-row.current { border-color: var(--ac); background: rgba(110,168,254,.08); }
+  .phase-row.pending { opacity: .48; }
+  .phase-name { font-size: 12px; font-weight: 600; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+  .phase-cell {
+    background: var(--card); border: 1px solid var(--bd); border-radius: 6px; padding: 6px 8px; font-size: 11.5px;
+    display: grid; gap: 2px;
+  }
+  .phase-cell.blocked { border-color: var(--bad); background: rgba(248,113,113,.08); }
+  .phase-cell.warn { border-color: var(--warn); }
+  .phase-cell-top { display: flex; justify-content: space-between; font-weight: 700; }
+
+  /* Gráficos */
+  .chart-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chart-tab { font-size: 12px; padding: 5px 10px; }
+  .chart-tab.active { border-color: var(--ac); color: var(--ac); background: rgba(110,168,254,.12); font-weight: 600; }
+  .chart-box { background: #0d111a; border: 1px solid var(--bd); border-radius: 8px; padding: 10px; }
+  .chart-box svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--mu); margin-top: 6px; }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+  /* Derecha */
+  .tabs { display: flex; border-bottom: 1px solid var(--bd); background: rgba(255,255,255,0.02); }
+  .tab { flex: 1; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 9px 4px; font-size: 12px; color: var(--mu); }
+  .tab.active { color: var(--ac); border-bottom-color: var(--ac); font-weight: 600; }
+
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  table.tbl th, table.tbl td { border: 1px solid var(--bd); padding: 5px 6px; text-align: left; vertical-align: top; }
+  table.tbl th { background: #101521; color: var(--mu); }
+
+  pre.code {
+    margin: 0; white-space: pre-wrap; font: 11.5px/1.4 ui-monospace, monospace;
+    background: #0d111a; border: 1px solid var(--bd); border-radius: 6px; padding: 8px; color: #c7d2e8;
+  }
+
+  .toast { position: fixed; bottom: 16px; right: 16px; background: var(--ok); color: #041d0d; padding: 8px 14px; border-radius: 6px; font-weight: 600; display: none; z-index: 20; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Simulador de Eficiencia, Tokens y Aprendizaje Agéntico</h1>
+  <div class="sub">Comparador A vs B de <code>rag-json</code>, <code>project-mapper-simple</code>, <code>orq-git.ps1</code>, <code>opencode-snip</code> y memoria <code>LEARNINGS.md</code>.</div>
+  <span id="statusPill" class="pill IDLE">IDLE</span>
+  <a href="index.html" style="text-decoration:none;"><button type="button">← Simulador de Protocolo</button></a>
+  <button id="btnExport" type="button">Exportar benchmark.json</button>
+</header>
+
+<div class="layout">
+  <!-- COLUMNA IZQUIERDA -->
+  <section class="col">
+    <div class="col-h">
+      <span>1. Petición, Repo y Estrategias</span>
+    </div>
+    <div class="scroll">
+      <div class="sec">
+        <h3>Peticiones (Simple → Compleja)</h3>
+        <div id="requestsList" class="list-btns"></div>
+        <div id="requestPromptBox" style="font-size:12px;color:var(--mu);background:#0f131d;border:1px solid var(--bd);border-radius:6px;padding:7px;"></div>
+      </div>
+
+      <div class="sec">
+        <h3>Entorno del Repositorio</h3>
+        <label class="fld">Archivos en el proyecto (<span id="lblFiles">45</span>)
+          <div class="slider-row">
+            <input id="rngFiles" type="range" min="10" max="450" step="5">
+            <input id="numFiles" type="number" min="10" max="1000">
+          </div>
+        </label>
+        <label class="fld">Tamaño <code>project_map.json</code> (<span id="lblKb">14</span> KB)
+          <div class="slider-row">
+            <input id="rngKb" type="range" min="4" max="150" step="2">
+            <input id="numKb" type="number" min="2" max="500">
+          </div>
+        </label>
+        <div id="thresholdIndicator" style="font-size:11.5px;"></div>
+        <label class="chk"><input id="chkWarm" type="checkbox"> Memoria caliente (<code>LEARNINGS.md</code> previo)</label>
+        <label class="chk"><input id="chkIndexed" type="checkbox" checked> Índice Qdrant ya creado (sin reindex)</label>
+      </div>
+
+      <div class="sec">
+        <h3>Presets rápidos A vs B</h3>
+        <div id="presetsList" class="list-btns"></div>
+      </div>
+
+      <div class="sec">
+        <h3>Configuración A vs B</h3>
+        <div class="strat-card a">
+          <div class="strat-title"><span style="color:var(--ac)">Estrategia A</span><span class="tag">BASE</span></div>
+          <label class="fld">Descubrimiento <select id="aDisc"></select></label>
+          <label class="fld">Orquestación & Git <select id="aOrch"></select></label>
+          <label class="fld">Aprendizaje <select id="aLearn"></select></label>
+          <div class="row2">
+            <label class="chk"><input id="aVer" type="checkbox"> Verifier UI</label>
+            <label class="chk"><input id="aSnip" type="checkbox"> <code>opencode-snip</code></label>
+          </div>
+        </div>
+
+        <div class="strat-card b">
+          <div class="strat-title"><span style="color:var(--ok)">Estrategia B</span><span class="tag ok">RETADORA</span></div>
+          <label class="fld">Descubrimiento <select id="bDisc"></select></label>
+          <label class="fld">Orquestación & Git <select id="bOrch"></select></label>
+          <label class="fld">Aprendizaje <select id="bLearn"></select></label>
+          <div class="row2">
+            <label class="chk"><input id="bVer" type="checkbox"> Verifier UI</label>
+            <label class="chk"><input id="bSnip" type="checkbox"> <code>opencode-snip</code></label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COLUMNA CENTRO -->
+  <section class="col">
+    <div class="col-h">
+      <span>2. Simulación y Curvas de Eficiencia</span>
+      <div class="controls">
+        <button id="btnStep" class="pri">▶ Siguiente fase</button>
+        <button id="btnAuto">⏩ Auto-Play</button>
+        <button id="btnRunAll" class="ok">⚡ Ejecutar todo</button>
+        <button id="btnReset">⏮ Reiniciar</button>
+      </div>
+    </div>
+    <div class="scroll">
+      <div id="verdictBox" class="verdict"></div>
+
+      <div class="kpi-bar">
+        <div class="kpi"><div class="k">Tokens Totales (A vs B)</div><div id="kpiTokens" class="v">-</div><div id="kpiTokensSub" class="s"></div></div>
+        <div class="kpi"><div class="k">Coste Relativo</div><div id="kpiCost" class="v">-</div><div id="kpiCostSub" class="s"></div></div>
+        <div class="kpi"><div class="k">Latencia Virtual</div><div id="kpiLat" class="v">-</div><div id="kpiLatSub" class="s"></div></div>
+        <div class="kpi"><div class="k">Índice Eficiencia (0–100)</div><div id="kpiScore" class="v">-</div><div id="kpiScoreSub" class="s"></div></div>
+      </div>
+
+      <div class="sec">
+        <h3>Ejecución por Fases (A vs B)</h3>
+        <div id="phaseLane" class="lane"></div>
+      </div>
+
+      <div class="sec">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <h3>Gráficos Analíticos</h3>
+          <div class="chart-tabs">
+            <button class="chart-tab active" data-chart="phases">Barras por Fase</button>
+            <button class="chart-tab" data-chart="breakeven">Punto de Quiebre (Repo)</button>
+            <button class="chart-tab" data-chart="roi">ROI Aprendizaje (5 ses.)</button>
+          </div>
+        </div>
+        <div id="chartBox" class="chart-box"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COLUMNA DERECHA -->
+  <section class="col">
+    <div class="tabs">
+      <button class="tab active" data-tab="breakdown">Desglose</button>
+      <button class="tab" data-tab="learnings">Aprendizajes</button>
+      <button class="tab" data-tab="ranking">Ranking</button>
+      <button class="tab" data-tab="trace">Traza</button>
+    </div>
+    <div id="tabBody" class="scroll"></div>
+  </section>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="efficiency-data.js"></script>
+<script src="efficiency-engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  const D = window.EFF_DATA;
+  const E = window.EffSimEngine;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  let state = {
+    requestId: D.REQUESTS[0].id,
+    presetId: D.COMPARISON_PRESETS[0].id,
+    env: {
+      repoFiles: D.REQUESTS[0].defaultRepoFiles,
+      mapSizeKb: D.REQUESTS[0].defaultMapKb,
+      warmMemory: false,
+      existingLearningsCount: 3,
+      ragIndexed: true
+    },
+    stratA: { ...D.COMPARISON_PRESETS[0].strategyA },
+    stratB: { ...D.COMPARISON_PRESETS[0].strategyB },
+    activeChart: 'phases',
+    activeTab: 'breakdown'
+  };
+
+  let stepper = new E.CompareStepper(getReq(), state.env, state.stratA, state.stratB);
+  stepper.runAll();
+  let autoTimer = null;
+
+  function getReq() {
+    return D.REQUESTS.find(r => r.id === state.requestId) || D.REQUESTS[0];
+  }
+
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    setTimeout(() => { t.style.display = 'none'; }, 2100);
+  }
+
+  function stopAuto() {
+    if (autoTimer) {
+      clearInterval(autoTimer);
+      autoTimer = null;
+      $('#btnAuto').textContent = '⏩ Auto-Play';
+    }
+  }
+
+  function fillSelects() {
+    const fill = (sel, group) => {
+      sel.innerHTML = Object.values(D.ALTERNATIVES[group]).map(a =>
+        `<option value="${a.id}">${esc(a.name)}</option>`
+      ).join('');
+    };
+    fill($('#aDisc'), 'discovery');
+    fill($('#bDisc'), 'discovery');
+    fill($('#aOrch'), 'orchestration');
+    fill($('#bOrch'), 'orchestration');
+    fill($('#aLearn'), 'learning');
+    fill($('#bLearn'), 'learning');
+  }
+
+  function syncControls() {
+    $('#rngFiles').value = Math.min(450, state.env.repoFiles);
+    $('#numFiles').value = state.env.repoFiles;
+    $('#lblFiles').textContent = state.env.repoFiles;
+
+    $('#rngKb').value = Math.min(150, state.env.mapSizeKb);
+    $('#numKb').value = state.env.mapSizeKb;
+    $('#lblKb').textContent = state.env.mapSizeKb;
+
+    const over = state.env.repoFiles > E.HARD_STOP_FILES || state.env.mapSizeKb > E.HARD_STOP_KB;
+    $('#thresholdIndicator').innerHTML = over
+      ? `<span class="tag bad">Supera umbral planner.md (&gt;150 arch. / &gt;40 KB) → rag-json obligatorio</span>`
+      : `<span class="tag ok">Dentro de umbral planner.md (≤150 arch. y ≤40 KB)</span>`;
+
+    $('#chkWarm').checked = state.env.warmMemory;
+    $('#chkIndexed').checked = state.env.ragIndexed;
+
+    $('#aDisc').value = state.stratA.discovery;
+    $('#aOrch').value = state.stratA.orchestration;
+    $('#aLearn').value = state.stratA.learning;
+    $('#aVer').checked = state.stratA.useVerifier;
+    $('#aSnip').checked = state.stratA.useSnip;
+
+    $('#bDisc').value = state.stratB.discovery;
+    $('#bOrch').value = state.stratB.orchestration;
+    $('#bLearn').value = state.stratB.learning;
+    $('#bVer').checked = state.stratB.useVerifier;
+    $('#bSnip').checked = state.stratB.useSnip;
+  }
+
+  function rebuildStepper(runFull) {
+    stopAuto();
+    stepper = new E.CompareStepper(getReq(), state.env, state.stratA, state.stratB);
+    if (runFull) stepper.runAll();
+    renderAll();
+  }
+
+  function renderLeftLists() {
+    $('#requestsList').innerHTML = D.REQUESTS.map(r => `
+      <button class="list-btn ${r.id === state.requestId ? 'active' : ''}" data-req="${r.id}">
+        <span>${esc(r.title)}</span>
+        <span class="tag">${esc(r.badge)}</span>
+      </button>
+    `).join('');
+    const req = getReq();
+    $('#requestPromptBox').innerHTML = `<strong>Prompt:</strong> "${esc(req.prompt)}"<br><span style="font-size:11px;">Archivos a tocar: ${req.filesToTouch} · Tareas: ${req.tasksCount} · Waves: ${req.waves} · UI: ${req.hasUiImpact ? 'sí' : 'none'}</span>`;
+
+    $('#presetsList').innerHTML = D.COMPARISON_PRESETS.map(p => `
+      <button class="list-btn ${p.id === state.presetId ? 'active' : ''}" data-preset="${p.id}">
+        <span>${esc(p.name)}</span>
+        <span class="tag">${esc(p.badge)}</span>
+      </button>
+    `).join('');
+  }
+
+  function renderAll() {
+    const req = getReq();
+    const pill = $('#statusPill');
+    pill.textContent = stepper.status;
+    pill.className = `pill ${stepper.status}`;
+
+    const snap = stepper.getProgressSnapshot();
+    const isComplete = stepper.currentIndex >= E.PHASE_DEFS.length;
+    const resA = stepper.fullA;
+    const resB = stepper.fullB;
+
+    if (isComplete) {
+      const cmp = E.compareResults(resA, resB, req);
+      const vb = $('#verdictBox');
+      vb.className = 'verdict' + (cmp.winner === 'B' ? ' win-b' : (resA.hardStop && resB.hardStop ? ' blocked' : ''));
+      vb.innerHTML = `<div class="verdict-h">${esc(cmp.headline)}</div><div class="verdict-d">${esc(cmp.detail)}</div>`;
+    } else {
+      $('#verdictBox').className = 'verdict';
+      $('#verdictBox').innerHTML = `<div class="verdict-h">Simulación en progreso (${snap.doneCount}/${snap.totalPhases} fases)</div><div class="verdict-d">Presioná "▶ Siguiente fase" o "⚡ Ejecutar todo" para ver el veredicto final.</div>`;
+    }
+
+    const tokDelta = snap.tokensA > 0 ? Math.round(((snap.tokensB - snap.tokensA) / snap.tokensA) * 100) : 0;
+    $('#kpiTokens').textContent = `${snap.tokensA.toLocaleString()} vs ${snap.tokensB.toLocaleString()}`;
+    $('#kpiTokensSub').textContent = snap.tokensA === snap.tokensB ? 'Empate' : `B vs A: ${tokDelta > 0 ? '+' : ''}${tokDelta}%`;
+
+    $('#kpiCost').textContent = `${snap.costA.toFixed(2)}u vs ${snap.costB.toFixed(2)}u`;
+    $('#kpiCostSub').textContent = 'Ponderado por tier de modelo';
+
+    $('#kpiLat').textContent = `${snap.latA}s vs ${snap.latB}s`;
+    $('#kpiLatSub').textContent = 'Tiempo virtual (paralelo en waves)';
+
+    $('#kpiScore').textContent = isComplete ? `${resA.efficiencyScore} vs ${resB.efficiencyScore}` : 'Pendiente';
+    $('#kpiScoreSub').textContent = isComplete ? (resB.efficiencyScore >= resA.efficiencyScore ? 'Mejor índice: B' : 'Mejor índice: A') : 'Completa las 6 fases';
+
+    // Carril de fases
+    $('#phaseLane').innerHTML = E.PHASE_DEFS.map((p, idx) => {
+      const stateCls = idx < stepper.currentIndex ? '' : (idx === stepper.currentIndex && stepper.status === 'RUNNING' ? 'current' : 'pending');
+      const sA = resA.steps[idx];
+      const sB = resB.steps[idx];
+      const shown = idx < stepper.currentIndex;
+      const cell = (s, label, color) => {
+        if (!shown) return `<div class="phase-cell"><div class="phase-cell-top"><span style="color:${color}">${label}</span><span class="tag">pendiente</span></div></div>`;
+        const cls = s.status === 'BLOCKED' ? 'blocked' : (s.status === 'WARN' ? 'warn' : '');
+        return `<div class="phase-cell ${cls}">
+          <div class="phase-cell-top"><span style="color:${color}">${label} · ${esc(s.actor)}</span><span>${s.totalTokens.toLocaleString()} tok</span></div>
+          <div style="color:var(--mu)">${esc(s.summary)}</div>
+        </div>`;
+      };
+      return `<div class="phase-row ${stateCls}">
+        <div class="phase-name">
+          <span>${esc(p.label)}</span>
+          <span class="tag" style="width:fit-content;border-color:${p.color};color:${p.color}">Fase ${idx + 1}/6</span>
+        </div>
+        ${cell(sA, 'A', 'var(--ac)')}
+        ${cell(sB, 'B', 'var(--ok)')}
+      </div>`;
+    }).join('');
+
+    renderChart();
+    renderRightTab();
+  }
+
+  function renderChart() {
+    const box = $('#chartBox');
+    const req = getReq();
+    const resA = stepper.fullA;
+    const resB = stepper.fullB;
+
+    if (state.activeChart === 'phases') {
+      const maxTok = Math.max(1000, resA.totalTokens, resB.totalTokens);
+      const barW = 460;
+      const drawBar = (res, label, y) => {
+        let x = 110;
+        const segs = res.steps.map(s => {
+          const w = Math.max(0, (s.totalTokens / maxTok) * barW);
+          const rect = w > 0.5 ? `<rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="28" fill="${s.color}" rx="2"><title>${esc(s.phaseLabel)}: ${s.totalTokens} tokens</title></rect>` : '';
+          x += w;
+          return rect;
+        }).join('');
+        return `
+          <text x="10" y="${y + 18}" fill="#e6ebf5" font-size="12" font-weight="700">${label}</text>
+          <rect x="110" y="${y}" width="${barW}" height="28" fill="#141a26" stroke="#273045" rx="4"/>
+          ${segs}
+          <text x="${Math.min(580, x + 8).toFixed(1)}" y="${y + 18}" fill="#e6ebf5" font-size="11.5" font-weight="600">${res.totalTokens.toLocaleString()} tok ${res.hardStop ? '(BLOCKED)' : ''}</text>
+        `;
+      };
+      box.innerHTML = `
+        <svg viewBox="0 0 650 115">
+          ${drawBar(resA, 'Estrategia A', 16)}
+          ${drawBar(resB, 'Estrategia B', 62)}
+        </svg>
+        <div class="legend">
+          ${E.PHASE_DEFS.map(p => `<span class="legend-item"><span class="swatch" style="background:${p.color}"></span>${esc(p.label)}</span>`).join('')}
+        </div>
+      `;
+      return;
+    }
+
+    if (state.activeChart === 'breakeven') {
+      const curve = E.buildBreakEvenCurve(req, state.env, state.stratB);
+      const pts = curve.filePoints;
+      const keys = ['direct', 'mapper-full', 'mapper-light', 'project-mapper-inject', 'rag-json'];
+      const colors = { 'direct': '#fbbf24', 'mapper-full': '#f87171', 'mapper-light': '#c084fc', 'project-mapper-inject': '#6ea8fe', 'rag-json': '#4ade80' };
+      const allVals = keys.flatMap(k => curve.series[k].map(p => p.tokens));
+      const maxY = Math.max(2500, ...allVals);
+      const W = 640, H = 210, padL = 54, padR = 20, padT = 16, padB = 32;
+      const xPos = files => padL + ((files - 15) / (380 - 15)) * (W - padL - padR);
+      const yPos = tok => H - padB - (tok / maxY) * (H - padT - padB);
+
+      const threshX = xPos(150);
+      const curX = xPos(Math.min(380, Math.max(15, state.env.repoFiles)));
+
+      const linesSvg = keys.map(k => {
+        const d = curve.series[k].map((p, i) => `${i === 0 ? 'M' : 'L'} ${xPos(p.files).toFixed(1)} ${yPos(p.tokens).toFixed(1)}`).join(' ');
+        return `<path d="${d}" fill="none" stroke="${colors[k]}" stroke-width="2.2"/>`;
+      }).join('');
+
+      const xTicks = [15, 80, 150, 200, 280, 380].map(f =>
+        `<text x="${xPos(f).toFixed(1)}" y="${H - 10}" fill="#8e9ab3" font-size="10" text-anchor="middle">${f}</text>`
+      ).join('');
+
+      box.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}">
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#273045"/>
+          <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#273045"/>
+          <line x1="${threshX.toFixed(1)}" y1="${padT}" x2="${threshX.toFixed(1)}" y2="${H - padB}" stroke="#f87171" stroke-dasharray="4 3"/>
+          <text x="${(threshX + 4).toFixed(1)}" y="${padT + 11}" fill="#f87171" font-size="10">Límite 150 arch. (Hard Stop)</text>
+          <line x1="${curX.toFixed(1)}" y1="${padT}" x2="${curX.toFixed(1)}" y2="${H - padB}" stroke="#22d3ee" stroke-dasharray="2 2"/>
+          <text x="${(curX + 4).toFixed(1)}" y="${padT + 24}" fill="#22d3ee" font-size="10">Repo actual (${state.env.repoFiles})</text>
+          ${linesSvg}
+          ${xTicks}
+          <text x="8" y="${padT + 10}" fill="#8e9ab3" font-size="10">${Math.round(maxY / 1000)}k</text>
+          <text x="8" y="${H - padB}" fill="#8e9ab3" font-size="10">0</text>
+        </svg>
+        <div class="legend">
+          ${keys.map(k => `<span class="legend-item"><span class="swatch" style="background:${colors[k]}"></span>${esc(D.ALTERNATIVES.discovery[k].name)}</span>`).join('')}
+        </div>
+      `;
+      return;
+    }
+
+    // ROI Aprendizaje (5 sesiones)
+    const proj = E.buildMultiSessionProjection(req, state.env, state.stratB);
+    const policies = [
+      { key: 'off', label: 'Sin aprendizaje', color: '#8e9ab3' },
+      { key: 'smart', label: 'Eficiente (LEARNINGS.md)', color: '#4ade80' },
+      { key: 'naive-verbose', label: 'Anti-patrón Verbose', color: '#f87171' }
+    ];
+    const maxY = Math.max(3000, ...policies.flatMap(p => proj.series[p.key].map(pt => pt.cumulativeTokens)));
+    const W = 640, H = 210, padL = 58, padR = 20, padT = 18, padB = 32;
+    const xPos = s => padL + ((s - 1) / 4) * (W - padL - padR);
+    const yPos = tok => H - padB - (tok / maxY) * (H - padT - padB);
+
+    const linesSvg = policies.map(p => {
+      const pts = proj.series[p.key];
+      const d = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${xPos(pt.session).toFixed(1)} ${yPos(pt.cumulativeTokens).toFixed(1)}`).join(' ');
+      const dots = pts.map(pt => `<circle cx="${xPos(pt.session).toFixed(1)}" cy="${yPos(pt.cumulativeTokens).toFixed(1)}" r="3.5" fill="${p.color}"><title>Sesión ${pt.session}: ${pt.cumulativeTokens.toLocaleString()} tok acum.</title></circle>`).join('');
+      return `<path d="${d}" fill="none" stroke="${p.color}" stroke-width="2.4"/>${dots}`;
+    }).join('');
+
+    const sTicks = [1, 2, 3, 4, 5].map(s =>
+      `<text x="${xPos(s).toFixed(1)}" y="${H - 10}" fill="#8e9ab3" font-size="10.5" text-anchor="middle">Sesión ${s}</text>`
+    ).join('');
+
+    box.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}">
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#273045"/>
+        <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#273045"/>
+        ${linesSvg}
+        ${sTicks}
+        <text x="6" y="${padT + 10}" fill="#8e9ab3" font-size="10">${Math.round(maxY / 1000)}k tok</text>
+        <text x="6" y="${H - padB}" fill="#8e9ab3" font-size="10">0</text>
+      </svg>
+      <div class="legend">
+        ${policies.map(p => `<span class="legend-item"><span class="swatch" style="background:${p.color}"></span>${p.label} (${proj.series[p.key][4].cumulativeTokens.toLocaleString()} tok en 5 ses.)</span>`).join('')}
+      </div>
+    `;
+  }
+
+  function renderRightTab() {
+    const body = $('#tabBody');
+    const resA = stepper.fullA;
+    const resB = stepper.fullB;
+    const req = getReq();
+
+    if (state.activeTab === 'breakdown') {
+      const rows = E.PHASE_DEFS.map((p, i) => {
+        const a = resA.steps[i];
+        const b = resB.steps[i];
+        return `<tr>
+          <td><strong>${esc(p.label)}</strong></td>
+          <td><code>${esc(a.modelLabel)}</code><br>${a.totalTokens.toLocaleString()} tok<br><span style="color:var(--mu);font-size:10.5px;">${esc(a.formula)}</span></td>
+          <td><code>${esc(b.modelLabel)}</code><br>${b.totalTokens.toLocaleString()} tok<br><span style="color:var(--mu);font-size:10.5px;">${esc(b.formula)}</span></td>
+        </tr>`;
+      }).join('');
+      body.innerHTML = `
+        <div class="sec">
+          <h3>Desglose Transparente de Tokens</h3>
+          <table class="tbl">
+            <thead><tr><th>Fase</th><th style="color:var(--ac)">Estrategia A</th><th style="color:var(--ok)">Estrategia B</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+      return;
+    }
+
+    if (state.activeTab === 'learnings') {
+      const proj = E.buildMultiSessionProjection(req, state.env, state.stratB);
+      const card = (label, color, res) => {
+        const le = res.learningEvaluation;
+        return `<div class="sec">
+          <h3 style="color:${color}">${label} — ${esc(le.badge)}</h3>
+          <div style="font-size:12px;">Decisión: <strong>${esc(le.decision)}</strong> · Tokens escritura: <strong>${le.writeTokens}</strong> · Ahorro futuro/sesión: <strong>${le.futureSavingsPerSession >= 0 ? '+' : ''}${le.futureSavingsPerSession} tok</strong></div>
+          ${le.command ? `<pre class="code">${esc(le.command)}</pre>` : ''}
+          <pre class="code">${esc(le.diffPreview)}</pre>
+        </div>`;
+      };
+      body.innerHTML = `
+        <div class="sec">
+          <h3>ROI Multi-Sesión (5 ejecuciones)</h3>
+          <div style="font-size:12px;">
+            Amortización (Smart vs Off): <strong>${proj.paybackSession ? 'Sesión ' + proj.paybackSession : 'N/A (sin patrón repetible)'}</strong><br>
+            Ahorro neto 5 sesiones vs Off: <strong>${proj.netSavingsVsOff >= 0 ? '+' : ''}${proj.netSavingsVsOff.toLocaleString()} tok</strong><br>
+            Ahorro neto 5 sesiones vs Verbose: <strong>+${proj.netSavingsVsVerbose.toLocaleString()} tok</strong>
+          </div>
+        </div>
+        ${card('Estrategia A', 'var(--ac)', resA)}
+        ${card('Estrategia B', 'var(--ok)', resB)}
+      `;
+      return;
+    }
+
+    if (state.activeTab === 'ranking') {
+      const ranked = E.runAutoBenchmark(req, state.env);
+      const rows = ranked.map((r, idx) => `
+        <tr>
+          <td>#${r.rank}</td>
+          <td><strong>${esc(r.label)}</strong><br><span class="tag">${esc(r.verdictTag)}</span></td>
+          <td>${r.totalTokens.toLocaleString()}</td>
+          <td>${r.efficiencyScore}</td>
+          <td><button class="load-rank" data-ridx="${idx}" style="padding:3px 7px;font-size:11px;">Cargar en B</button></td>
+        </tr>
+      `).join('');
+      body.innerHTML = `
+        <div class="sec">
+          <h3>Auto-Benchmark para esta petición (${state.env.repoFiles} arch.)</h3>
+          <table class="tbl">
+            <thead><tr><th>#</th><th>Combinación</th><th>Tokens</th><th>Score</th><th></th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+      body.querySelectorAll('.load-rank').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = ranked[Number(btn.dataset.ridx)];
+          state.stratB = { ...item.strategy };
+          syncControls();
+          rebuildStepper(true);
+          toast(`Cargado en B: ${item.label}`);
+        });
+      });
+      return;
+    }
+
+    // trace
+    const items = stepper.trace.map(t => `
+      <div class="sec">
+        <h3>Fase ${t.phaseIndex}: ${esc(t.phaseLabel)}</h3>
+        <div style="font-size:12px;"><strong style="color:var(--ac)">A (${t.a.totalTokens} tok):</strong> ${esc(t.a.summary)}</div>
+        <div style="font-size:12px;"><strong style="color:var(--ok)">B (${t.b.totalTokens} tok):</strong> ${esc(t.b.summary)}</div>
+      </div>
+    `).join('');
+    body.innerHTML = items || '<div style="color:var(--mu)">Ejecutá al menos una fase para inspeccionar la traza.</div>';
+  }
+
+  // Eventos
+  $('#requestsList').addEventListener('click', e => {
+    const btn = e.target.closest('[data-req]');
+    if (!btn) return;
+    state.requestId = btn.dataset.req;
+    const req = getReq();
+    state.env.repoFiles = req.defaultRepoFiles;
+    state.env.mapSizeKb = req.defaultMapKb;
+    renderLeftLists();
+    syncControls();
+    rebuildStepper(true);
+  });
+
+  $('#presetsList').addEventListener('click', e => {
+    const btn = e.target.closest('[data-preset]');
+    if (!btn) return;
+    state.presetId = btn.dataset.preset;
+    const p = D.COMPARISON_PRESETS.find(x => x.id === state.presetId);
+    state.stratA = { ...p.strategyA };
+    state.stratB = { ...p.strategyB };
+    renderLeftLists();
+    syncControls();
+    rebuildStepper(true);
+    toast(`Preset aplicado: ${p.name}`);
+  });
+
+  const bindRange = (rng, num, key) => {
+    rng.addEventListener('input', () => {
+      state.env[key] = Number(rng.value);
+      syncControls();
+      rebuildStepper(true);
+    });
+    num.addEventListener('change', () => {
+      state.env[key] = Math.max(1, Number(num.value) || 10);
+      syncControls();
+      rebuildStepper(true);
+    });
+  };
+  bindRange($('#rngFiles'), $('#numFiles'), 'repoFiles');
+  bindRange($('#rngKb'), $('#numKb'), 'mapSizeKb');
+
+  $('#chkWarm').addEventListener('change', e => { state.env.warmMemory = e.target.checked; rebuildStepper(true); });
+  $('#chkIndexed').addEventListener('change', e => { state.env.ragIndexed = e.target.checked; rebuildStepper(true); });
+
+  const bindStrat = (prefix, target) => {
+    $(`#${prefix}Disc`).addEventListener('change', e => { target.discovery = e.target.value; rebuildStepper(true); });
+    $(`#${prefix}Orch`).addEventListener('change', e => { target.orchestration = e.target.value; rebuildStepper(true); });
+    $(`#${prefix}Learn`).addEventListener('change', e => { target.learning = e.target.value; rebuildStepper(true); });
+    $(`#${prefix}Ver`).addEventListener('change', e => { target.useVerifier = e.target.checked; rebuildStepper(true); });
+    $(`#${prefix}Snip`).addEventListener('change', e => { target.useSnip = e.target.checked; rebuildStepper(true); });
+  };
+  bindStrat('a', state.stratA);
+  bindStrat('b', state.stratB);
+
+  $('#btnReset').addEventListener('click', () => { rebuildStepper(false); });
+  $('#btnRunAll').addEventListener('click', () => { rebuildStepper(true); });
+  $('#btnStep').addEventListener('click', () => {
+    stopAuto();
+    if (stepper.currentIndex >= E.PHASE_DEFS.length) stepper.reset();
+    stepper.step();
+    renderAll();
+  });
+  $('#btnAuto').addEventListener('click', () => {
+    if (autoTimer) { stopAuto(); return; }
+    if (stepper.currentIndex >= E.PHASE_DEFS.length) stepper.reset();
+    $('#btnAuto').textContent = '⏸ Pausar';
+    autoTimer = setInterval(() => {
+      const moved = stepper.step();
+      renderAll();
+      if (!moved) stopAuto();
+    }, 650);
+  });
+
+  document.querySelectorAll('.chart-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.chart-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.activeChart = btn.dataset.chart;
+      renderChart();
+    });
+  });
+
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      state.activeTab = tab.dataset.tab;
+      renderRightTab();
+    });
+  });
+
+  $('#btnExport').addEventListener('click', () => {
+    const req = getReq();
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      request: req,
+      env: state.env,
+      resultA: stepper.fullA,
+      resultB: stepper.fullB,
+      ranking: E.runAutoBenchmark(req, state.env)
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `efficiency-benchmark-${req.id}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast('Exportado efficiency-benchmark.json');
+  });
+
+  fillSelects();
+  renderLeftLists();
+  syncControls();
+  renderAll();
+})();
+</script>
+</body>
+</html>

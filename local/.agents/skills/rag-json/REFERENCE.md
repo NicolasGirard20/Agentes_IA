@@ -23,9 +23,10 @@ Variables: `RAG_MAP` (override del mapa), `QDRANT_URL` (def. `http://localhost:6
 | `--map` | Ruta a `project_map.json` | autodetectado |
 | `--rag` | Salida compacta de una línea por archivo | por defecto en `rag.sh` |
 | `--json` | JSON compacto (sin campos de debug) | `False` |
-| `--top-k` | Cantidad máxima de archivos | `3` |
+| `--top-k` | Cantidad máxima de archivos | `5` |
 | `--min-score` | Score mínimo combinado (0.0–1.0) | `0.2` |
-| `--rel-cutoff` | Descarta resultados con score < rel × score del primero (`0` desactiva) | `0.6` |
+| `--rel-cutoff` | Descarta resultados con score < rel × score del primero (`0` desactiva) | `0.45` |
+| `--no-deps` | Oculta dependencias locales (`deps:`) en salida `--rag` | `False` |
 | `--include-meta` | Incluye docs meta (`[arquitectura]`, `[proyecto]`) | `False` |
 | `--reindex` | Fuerza reconstruir la colección en Qdrant | `False` |
 | `--verbose` | Mensajes informativos en stderr | `False` |

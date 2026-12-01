@@ -22,9 +22,9 @@ Escanear la raíz de un proyecto y generar un único archivo JSON estructurado (
 Lenguajes soportados con extractores modulares (`scripts/extractors/`):
 - **Python** (`.py`): AST completo, docstrings de módulo/clase/función, bases y argumentos.
 - **JavaScript / TypeScript** (`.js`, `.ts`, `.jsx`, `.tsx`, `.mjs`, `.cjs`): clases, funciones/arrows, JSDoc y endpoints consumidos.
-- **C#** (`.cs`): `namespace`, `using`, clases/interfaces/enums, herencia, atributos (`[HttpPost]`, `[Authorize]`, `[Route]`), comentarios XML `/// <summary>`, métodos y referencias a tipos/DbSet.
-- **Razor / HTML** (`.cshtml`, `.html`, `.htm`): `@model`, `Layout`, `ViewBag.Title`, encabezados, parciales (`@Html.Partial`), acciones (`@Url.Action`, `BeginForm`), `<script src>` y funciones JS embebidas.
-- **SQL / PowerShell / Markdown / Config** (`.sql`, `.ps1`, `.md`, `.config`, `.xml`, `.json`): tablas/SPs, funciones, títulos/secciones y claves estructurales (sin secretos).
+- **C#** (`.cs`, `.ashx`, `.asmx`): `namespace`, `using`, clases/interfaces/enums, herencia, atributos (`[HttpPost]`, `[Authorize]`, `[Route]`), comentarios XML `/// <summary>`, métodos (incluyendo multilínea), constructores DI, propiedades (`{ get; set; }`) y referencias a tipos/DbSet.
+- **Razor / Blazor / Web** (`.cshtml`, `.razor`, `.aspx`, `.ascx`, `.master`, `.vue`, `.svelte`, `.html`, `.htm`): `@model`, `Layout`, `ViewBag.Title`, encabezados, parciales (`@Html.Partial`), acciones (`@Url.Action`, `BeginForm`), `<script src>` y funciones JS embebidas.
+- **SQL / PowerShell / Shell / Markdown / Config / Proyectos .NET** (`.sql`, `.ps1`, `.sh`, `.md`, `.config`, `.xml`, `.csproj`, `.sln`, `.props`, `.targets`, `.yaml`, `.yml`, `.json`, `.prisma`, `.graphql`, `.proto`): tablas/SPs, funciones, `TargetFramework`, `PackageReference`/`ProjectReference`, títulos/secciones, claves estructurales (sin secretos) y extractor genérico de respaldo para texto no cubierto.
 
 ---
 

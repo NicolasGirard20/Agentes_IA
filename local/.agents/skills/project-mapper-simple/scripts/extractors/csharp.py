@@ -19,7 +19,17 @@ class CSharpSymbolExtractor:
     )
     METHOD_RE = re.compile(
         r"^(?P<indent>[ \t]+)(?P<mods>(?:(?:public|protected|private|internal|static|virtual|override|async|new|sealed)\s+)+)"
-        r"(?P<ret>[A-Za-z_][\w<>,.\[\]? ]*?)\s+(?P<name>[A-Za-z_]\w*)\s*\((?P<args>[^)\n]{0,220})\)\s*(?:\{|=>)",
+        r"(?P<ret>[A-Za-z_][\w<>,.\[\]? ]*?)\s+(?P<name>[A-Za-z_]\w*)\s*\((?P<args>[^);{]{0,320})\)"
+        r"(?:\s+where\s+[^{=>\n]+)?\s*(?:\{|=>)",
+        re.MULTILINE,
+    )
+    CTOR_RE = re.compile(
+        r"^(?P<indent>[ \t]+)(?P<mods>(?:public|internal|protected)\s+)(?P<name>[A-Za-z_]\w*)\s*\((?P<args>[^);{]{0,360})\)\s*(?::\s*(?:base|this)\s*\([^)]*\))?\s*\{",
+        re.MULTILINE,
+    )
+    PROP_RE = re.compile(
+        r"^(?P<indent>[ \t]+)(?:(?:public|internal|protected|static|virtual|override|new|required|readonly)\s+)+"
+        r"(?P<ptype>[A-Za-z_][\w<>,.\[\]? ]*?)\s+(?P<name>[A-Za-z_]\w*)\s*(?:\{\s*get\b|=>)",
         re.MULTILINE,
     )
     ATTR_LINE_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
@@ -29,7 +39,7 @@ class CSharpSymbolExtractor:
     )
     # Match project-style type references (instantiations, fields, return/param types)
     LOCAL_TYPE_REF_RE = re.compile(
-        r"\b([A-Z][A-Za-z0-9_]*(?:DAO|Service|Controller|ViewModel|Context|Entities|Helper|Filter|Attribute|Repository))\b"
+        r"\b(I?[A-Z][A-Za-z0-9_]*(?:DAO|Service|Controller|ViewModel|Context|Entities|Helper|Filter|Attribute|Repository|Dto|DTO|Model|Entity|Manager|Handler|Provider|Validator|Client|Factory|Mapper|Middleware|Worker|Job|Hub|UseCase|Command|Query|Extensions?))\b"
     )
     DBSET_RE = re.compile(r"\bDbSet<([A-Za-z_]\w*)>")
 
@@ -123,9 +133,48 @@ class CSharpSymbolExtractor:
                 "attributes": attrs[:5] or None,
                 "docstring": docstring or None,
                 "methods": [],
+                "properties": [],
             }
             type_spans.append((line_no, name, cls_obj))
             exports.append(name)
+
+        type_names_defined = {name for _, name, _ in type_spans}
+
+        # Extract public/internal constructors for DI dependencies
+        di_refs: List[str] = []
+        for match in self.CTOR_RE.finditer(self.content):
+            ctor_name = match.group("name")
+            if ctor_name not in type_names_defined:
+                continue
+            raw_args = " ".join(match.group("args").split())
+            for part in raw_args.split(","):
+                tokens = part.strip().split()
+                if len(tokens) >= 2:
+                    ptype = tokens[-2].split("<")[0].rstrip("?")
+                    if ptype and ptype[0].isupper() and ptype not in type_names_defined:
+                        di_refs.append(ptype)
+                        if len(ptype) > 2 and ptype.startswith("I") and ptype[1].isupper():
+                            di_refs.append(ptype[1:])
+
+        # Extract public/internal properties (DTOs, Models, ViewModels)
+        prop_names: List[str] = []
+        seen_prop_lines = set()
+        for match in self.PROP_RE.finditer(self.content):
+            pname = match.group("name")
+            ptype = " ".join(match.group("ptype").split())
+            if pname in self.SKIP_KEYWORDS or ptype in self.SKIP_KEYWORDS:
+                continue
+            line_no = self.content[: match.start()].count("\n") + 1
+            if line_no in seen_prop_lines:
+                continue
+            seen_prop_lines.add(line_no)
+            if len(prop_names) < 25:
+                prop_names.append(pname)
+            for cls_line, _, cls_obj in reversed(type_spans):
+                if cls_line < line_no:
+                    if len(cls_obj["properties"]) < 15 and pname not in cls_obj["properties"]:
+                        cls_obj["properties"].append(pname)
+                    break
 
         functions: List[Dict[str, Any]] = []
         seen_method_lines = set()
@@ -184,10 +233,9 @@ class CSharpSymbolExtractor:
         # Collect semantic clues: routes, tables, DB sets, referenced local types
         route_strings = dedupe_keep_order(self.ROUTE_STRING_RE.findall(self.content), limit=12)
         dbsets = dedupe_keep_order(self.DBSET_RE.findall(self.content), limit=20)
-        type_names_defined = {c["name"] for c in classes}
         local_refs = [
             ref
-            for ref in dedupe_keep_order(self.LOCAL_TYPE_REF_RE.findall(self.content), limit=25)
+            for ref in dedupe_keep_order(self.LOCAL_TYPE_REF_RE.findall(self.content) + di_refs, limit=25)
             if ref not in type_names_defined
         ]
         project_usings = [u for u in imports if not u.startswith(("System", "Microsoft"))]
@@ -197,6 +245,8 @@ class CSharpSymbolExtractor:
             notes.append("Namespaces internos: " + ", ".join(project_usings[:6]))
         if local_refs:
             notes.append("Dependencias/Tipos referenciados: " + ", ".join(local_refs[:8]))
+        if prop_names:
+            notes.append("Propiedades: " + ", ".join(prop_names[:10]))
         if dbsets:
             notes.append("Entidades DbSet: " + ", ".join(dbsets[:10]))
         if route_strings:
@@ -204,7 +254,7 @@ class CSharpSymbolExtractor:
 
         attr_tokens = [a.split("(")[0].strip() for a in all_attrs if a]
         keywords = dedupe_keep_order(
-            route_strings + dbsets + local_refs + attr_tokens + project_usings,
+            route_strings + dbsets + local_refs + prop_names[:10] + attr_tokens + project_usings,
             limit=25,
         )
 
