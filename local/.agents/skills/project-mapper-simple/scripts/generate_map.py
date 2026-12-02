@@ -8,19 +8,22 @@ and XML/JSON configuration files.
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import os
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Sequence, Set
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 from extractors import build_summary_and_context, extract_file_info, infer_role
+from llm_enricher import DEFAULT_LLM_MODEL, enrich_files_with_llm
+from profile import MapperProfile, detect_stack
 
 if sys.platform == "win32":
     try:
@@ -109,7 +112,7 @@ class FileWalker:
         "*.webp", "*.ico", "*.svg", "*.woff", "*.woff2", "*.ttf", "*.otf",
         "*.eot", "*.mp3", "*.mp4", "*.webm", "*.zip", "*.tar", "*.gz",
         "*.rar", "*.7z", "*.pdf", "*.log", ".env", ".env.*", ".DS_Store",
-        "Thumbs.db",
+        "Thumbs.db", ".llm_summary_cache.json",
     }
 
     def __init__(self, project_path: Path, excludes: Sequence[str]):
@@ -308,16 +311,32 @@ class ProjectMapper:
         include_lines: bool = False,
         light: bool = False,
         excludes: Sequence[str] = (),
+        profile_path: Optional[Path] = None,
+        llm_summaries: bool = False,
+        llm_model: str = DEFAULT_LLM_MODEL,
+        llm_min_lines: int = 20,
+        llm_all: bool = False,
+        llm_workers: int = 4,
+        llm_cache_path: Optional[Path] = None,
+        llm_api_key: Optional[str] = None,
     ):
         self.project_path = project_path.resolve()
         self.include_lines = include_lines
         self.light = light
         self.walker = FileWalker(self.project_path, excludes)
+        self.profile = MapperProfile.load(self.project_path, profile_path)
+        self.llm_summaries = llm_summaries
+        self.llm_model = llm_model
+        self.llm_min_lines = llm_min_lines
+        self.llm_all = llm_all
+        self.llm_workers = llm_workers
+        self.llm_cache_path = llm_cache_path or (self.project_path / ".agents" / "rules" / ".llm_summary_cache.json")
+        self.llm_api_key = llm_api_key
         self.entry_points: List[str] = []
 
-    def _check_entry_point(self, path: Path) -> None:
-        if path.name.lower() in self.ENTRY_FILENAMES:
-            self.entry_points.append(path.relative_to(self.project_path).as_posix())
+    def _check_entry_point(self, path: Path, rel_path: str) -> None:
+        if path.name.lower() in self.ENTRY_FILENAMES or self.profile.is_entry_point(rel_path):
+            self.entry_points.append(rel_path)
 
     def _architecture(self, files: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
         directories = sorted(
@@ -356,6 +375,7 @@ class ProjectMapper:
 
     def generate_map(self) -> Dict[str, Any]:
         files: List[Dict[str, Any]] = []
+        items_with_content: List[Tuple[Dict[str, Any], str]] = []
         refs_by_file: Dict[str, List[str]] = {}
         total_symbols = 0
 
@@ -367,17 +387,24 @@ class ProjectMapper:
 
             rel_path = path.relative_to(self.project_path).as_posix()
             language = LANGUAGE_MAP.get(path.suffix.lower(), "unknown")
-            self._check_entry_point(path)
+            self._check_entry_point(path, rel_path)
 
             extracted = extract_file_info(content, path, language, self.include_lines)
-            role = infer_role(rel_path, language, extracted)
-            summary, context, keywords = build_summary_and_context(rel_path, language, extracted, role)
+            role = (
+                self.profile.infer_role(rel_path, language, content, extracted)
+                or infer_role(rel_path, language, extracted)
+            )
+            contracts = self.profile.extract_contracts(rel_path, language, content)
+            summary, context, keywords = build_summary_and_context(
+                rel_path, language, extracted, role, contracts=contracts or None
+            )
 
             classes = extracted.get("classes", [])
             functions = extracted.get("functions", [])
             total_symbols += len(classes) + len(functions)
             line_count = len(content.splitlines())
             complexity = "low" if line_count < 30 else "medium" if line_count < 100 else "high"
+            content_hash = hashlib.sha256(content.encode("utf-8", errors="ignore")).hexdigest()[:16]
 
             refs_by_file[rel_path] = extracted.get("references", [])
 
@@ -386,6 +413,7 @@ class ProjectMapper:
                 "language": language,
                 "role": role,
                 "size_lines": line_count,
+                "content_hash": content_hash,
                 "summary": summary,
                 "context": context,
                 "keywords": keywords,
@@ -395,15 +423,49 @@ class ProjectMapper:
                 "functions": functions,
                 "complexity": complexity,
             }
+            if contracts:
+                item["contracts"] = contracts
             if self.light:
                 item = {
                     key: item[key]
                     for key in ("path", "summary", "imports", "exports", "complexity")
                 }
+            else:
+                items_with_content.append((item, content))
             files.append(item)
+
+        llm_stats: Optional[Dict[str, int]] = None
+        if self.llm_summaries and not self.light and items_with_content:
+            stack_hint = self.profile.raw.get("stack", []) if self.profile.loaded else []
+            llm_stats = enrich_files_with_llm(
+                items_with_content=items_with_content,
+                cache_path=self.llm_cache_path,
+                project_path=self.project_path,
+                model=self.llm_model,
+                min_lines=self.llm_min_lines,
+                summarize_all=self.llm_all,
+                max_workers=self.llm_workers,
+                api_key=self.llm_api_key,
+                stack_hint=stack_hint,
+            )
 
         files.sort(key=lambda item: item["path"])
         graph = DependencyGraph(self.project_path, files).build(files, refs_by_file)
+
+        metadata: Dict[str, Any] = {
+            "mapper_version": "4.1.0",
+            "languages_found": sorted(set(item.get("language", "unknown") for item in files)),
+        }
+        if self.profile.loaded and self.profile.source_path:
+            try:
+                metadata["profile_used"] = self.profile.source_path.relative_to(self.project_path).as_posix()
+            except ValueError:
+                metadata["profile_used"] = str(self.profile.source_path)
+        if self.profile.synonyms:
+            metadata["synonyms"] = self.profile.synonyms
+        if llm_stats is not None:
+            metadata["llm_enrichment"] = {"model": self.llm_model, **llm_stats}
+
         return {
             "project_name": self.project_path.name,
             "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -412,24 +474,37 @@ class ProjectMapper:
             "architecture": self._architecture(files),
             "files": files,
             "dependency_graph": graph,
-            "metadata": {
-                "mapper_version": "4.0.0",
-                "languages_found": sorted(set(item.get("language", "unknown") for item in files)),
-            },
+            "metadata": metadata,
         }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Project Mapper para Antigravity")
     parser.add_argument("--project", "-p", default=".", help="Ruta al proyecto")
-    parser.add_argument("--output", "-o", required=True, help="Ruta de salida del JSON")
+    parser.add_argument("--output", "-o", default=None, help="Ruta de salida del JSON")
     parser.add_argument("--force", "-f", action="store_true", help="Forzar regeneración")
     parser.add_argument("--max-age-hours", type=float, default=2.0)
     parser.add_argument("--light", action="store_true", help="Solo path, summary, imports, exports y complexity")
     parser.add_argument("--include-lines", action="store_true", help="Incluir líneas en clases y funciones")
     parser.add_argument("--exclude", action="append", default=[], help="Patrón glob adicional a ignorar; se puede repetir")
+    parser.add_argument("--profile", default=None, help="Ruta a mapper-profile.json (def: .agents/rules/mapper-profile.json)")
+    parser.add_argument("--detect-stack", action="store_true", help="Detecta stack/manifiestos y estado del perfil en JSON y termina")
+    parser.add_argument("--llm-summaries", action="store_true", help="Enriquece resúmenes/contexto con LLM vía OpenRouter (con caché por hash)")
+    parser.add_argument("--llm-model", default=DEFAULT_LLM_MODEL, help=f"Modelo OpenRouter para resúmenes (def: {DEFAULT_LLM_MODEL})")
+    parser.add_argument("--llm-min-lines", type=int, default=20, help="Mínimo de líneas para resumir con LLM (def: 20)")
+    parser.add_argument("--llm-all", action="store_true", help="Resume también archivos chicos o de configuración con LLM")
+    parser.add_argument("--llm-workers", type=int, default=4, help="Concurrencia máxima para llamadas LLM (def: 4)")
+    parser.add_argument("--api-key", default=None, help="API key de OpenRouter (opcional; usa OPENROUTER_API_KEY o .env)")
     args = parser.parse_args()
-    project_path, output_path = Path(args.project).resolve(), Path(args.output).resolve()
+    project_path = Path(args.project).resolve()
+
+    if args.detect_stack:
+        print(json.dumps(detect_stack(project_path), indent=2, ensure_ascii=False))
+        return
+
+    if not args.output:
+        parser.error("Se requiere --output/-o (salvo con --detect-stack).")
+    output_path = Path(args.output).resolve()
 
     if not args.force and output_path.exists():
         try:
@@ -441,7 +516,22 @@ def main() -> None:
         except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
             pass
 
-    project_map = ProjectMapper(project_path, args.include_lines, args.light, args.exclude).generate_map()
+    profile_path = Path(args.profile) if args.profile else None
+    llm_cache_path = output_path.parent / ".llm_summary_cache.json"
+    project_map = ProjectMapper(
+        project_path=project_path,
+        include_lines=args.include_lines,
+        light=args.light,
+        excludes=args.exclude,
+        profile_path=profile_path,
+        llm_summaries=args.llm_summaries,
+        llm_model=args.llm_model,
+        llm_min_lines=args.llm_min_lines,
+        llm_all=args.llm_all,
+        llm_workers=args.llm_workers,
+        llm_cache_path=llm_cache_path,
+        llm_api_key=args.api_key,
+    ).generate_map()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     serialized = json.dumps(project_map, indent=2, ensure_ascii=False)
     output_path.write_text(serialized + "\n", encoding="utf-8")
@@ -452,16 +542,6 @@ def main() -> None:
     print(f"Símbolos reales detectados: {project_map['total_symbols']}")
     print(f"Tamaño JSON: {size_kb:.1f} KB")
     print(f"Tokens estimados: ~{estimated_tokens}")
-
-    if estimated_tokens > 4000 or project_map["total_files"] > 150:
-        print("\n⚠️  [ADVERTENCIA DE TOKENS]")
-        print(
-            f"   El proyecto es grande para un mapa JSON sin filtrar (~{estimated_tokens} tokens, {project_map['total_files']} archivos)."
-        )
-        print("   Inyectar este JSON en el contexto de un LLM puede ser ineficiente.")
-        print("   Recomendaciones:")
-        print("     1. Para búsqueda con 'rag-json', conservar este mapa completo (sin '--light') para máximo contexto.")
-        print("     2. Para lectura directa en prompt, usar '--light' o '--exclude \"patron/**\"'.")
 
 
 if __name__ == "__main__":

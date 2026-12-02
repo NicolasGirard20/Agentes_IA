@@ -1,72 +1,65 @@
 ---
 name: project-mapper-simple
-description: Genera un mapa estructural liviano del proyecto en formato JSON (archivos, clases, funciones, imports y dependencias).
+description: Genera el mapa completo del proyecto (project_map.json) con perfil del stack y resúmenes LLM para ser consultado siempre mediante rag-json.
 ---
 
 # Project Mapper Simple
 
-> [!WARNING]
-> **Límite de eficiencia y consumo de tokens en proyectos grandes:**
-> Esta skill vuelca la estructura completa en un solo JSON sin filtrar. En proyectos grandes, leer este JSON en el contexto del modelo resulta ineficiente:
-> - **Umbral crítico:** Más de **150-200 archivos**, tamaño JSON **> 40-50 KB** o **> 4.000 tokens estimados**.
-> - **Impacto:** Cargar este JSON completo satura la ventana de contexto del agente, reduce el espacio para código/instrucciones y eleva costos y latencia.
-> - **Recomendaciones ante proyectos grandes:**
->   1. Si el mapa se usa para alimentar **`rag-json`**, generarlo **completo (sin `--light`)** para conservar `context`, `keywords`, `docstrings` y métodos.
->   2. Si se inyectará el JSON directo en el prompt, usar `--light` (conserva `path`, `summary`, `imports`, `exports`, `complexity`) o excluir carpetas no críticas con `--exclude "<patron>"`.
->   3. Si el proyecto sigue superando los 4.000 tokens, usar la skill **`rag-json`** (búsqueda vectorial híbrida).
+Genera `project_map.json` lo más completo posible (símbolos, roles, contratos, dependencias, sinónimos y resúmenes LLM) como índice fuente para **`rag-json`**. No leer `project_map.json` directo al contexto: consultarlo siempre con `rag-json`.
 
-## Objetivo
-
-Escanear la raíz de un proyecto y generar un único archivo JSON estructurado (`project_map.json`) que contenga el mapa de archivos, rol arquitectónico, contexto semántico (`summary`, `context`, `keywords`), símbolos (clases, métodos, funciones, docstrings, atributos), imports/exports y grafo de dependencias cruzado, sin dependencias externas (Python stdlib puro).
-
-Lenguajes soportados con extractores modulares (`scripts/extractors/`):
-- **Python** (`.py`): AST completo, docstrings de módulo/clase/función, bases y argumentos.
-- **JavaScript / TypeScript** (`.js`, `.ts`, `.jsx`, `.tsx`, `.mjs`, `.cjs`): clases, funciones/arrows, JSDoc y endpoints consumidos.
-- **C#** (`.cs`, `.ashx`, `.asmx`): `namespace`, `using`, clases/interfaces/enums, herencia, atributos (`[HttpPost]`, `[Authorize]`, `[Route]`), comentarios XML `/// <summary>`, métodos (incluyendo multilínea), constructores DI, propiedades (`{ get; set; }`) y referencias a tipos/DbSet.
-- **Razor / Blazor / Web** (`.cshtml`, `.razor`, `.aspx`, `.ascx`, `.master`, `.vue`, `.svelte`, `.html`, `.htm`): `@model`, `Layout`, `ViewBag.Title`, encabezados, parciales (`@Html.Partial`), acciones (`@Url.Action`, `BeginForm`), `<script src>` y funciones JS embebidas.
-- **SQL / PowerShell / Shell / Markdown / Config / Proyectos .NET** (`.sql`, `.ps1`, `.sh`, `.md`, `.config`, `.xml`, `.csproj`, `.sln`, `.props`, `.targets`, `.yaml`, `.yml`, `.json`, `.prisma`, `.graphql`, `.proto`): tablas/SPs, funciones, `TargetFramework`, `PackageReference`/`ProjectReference`, títulos/secciones, claves estructurales (sin secretos) y extractor genérico de respaldo para texto no cubierto.
-
----
-
-## Cuándo activar
-
-- Al iniciar una sesión o tarea que involucre múltiples archivos o módulos del proyecto.
-- Cuando se necesite consultar la arquitectura, estructura de carpetas o dependencias en un formato JSON fácil de parsear.
-- Para ubicar rápidamente qué archivos existen y qué símbolos declaran sin necesidad de explorar el sistema de archivos manualmente.
-
----
-
-## Generación del JSON
-
-Ejecutar desde la raíz del proyecto:
-
-**Linux / macOS:**
+## Paso 1: Perfil del stack con MCP `context7` (1 vez por proyecto o si cambian dependencias)
 
 ```bash
-python3 <skill>/scripts/generate_map.py \
+python <skill>/scripts/generate_map.py --project . --detect-stack
+```
+
+Si `profile_status` es `missing` o `stale`:
+1. Reutilizar `.agents/rules/.context7_cache.json` si existe, y consultar MCP `context7` (`resolve-library-id` + `query-docs`) para los 2–4 frameworks principales (roles, entry points, contratos: endpoints, datos, config, DI).
+2. Filtrar contra lo que realmente usa el repo y guardar `.agents/rules/mapper-profile.json`:
+
+```json
+{
+  "profile_version": 1,
+  "stack": ["fastapi", "sqlalchemy"],
+  "stack_signature": "<stack_signature de --detect-stack>",
+  "entry_points": ["app/main.py"],
+  "roles": [
+    {
+      "label": "Router API (FastAPI)",
+      "languages": ["python"],
+      "path_globs": ["**/routers/**"],
+      "filename_suffixes": ["_router"],
+      "base_classes": [],
+      "content_patterns": ["APIRouter\\s*\\("],
+      "priority": 10
+    }
+  ],
+  "contracts": {
+    "endpoints": [{"languages": ["python"], "pattern": "@(?:app|router)\\.(?P<method>get|post|put|delete)\\s*\\(\\s*[\"'](?P<value>[^\"']+)[\"']"}],
+    "data_access": [{"languages": ["python"], "pattern": "__tablename__\\s*=\\s*[\"'](?P<value>[^\"']+)[\"']"}],
+    "config_keys": [{"languages": ["python"], "pattern": "os\\.(?:environ\\.get|getenv)\\s*\\(\\s*[\"'](?P<value>[A-Z0-9_]+)[\"']"}],
+    "di_bindings": []
+  },
+  "synonyms": {
+    "inscripcion": ["matriculacion", "alta", "admision"]
+  }
+}
+```
+
+## Paso 2: Generar mapa completo
+
+```bash
+python <skill>/scripts/generate_map.py \
   --project . \
-  --output <skill>/resources/project_map.json
+  --output <skill>/resources/project_map.json \
+  --llm-summaries
 ```
 
-**Windows:**
+Auto-detecta `.agents/rules/mapper-profile.json` y cachea resúmenes por `content_hash` (modelo default: `deepseek/deepseek-flash-latest`).
 
-```powershell
-python <skill>\scripts\generate_map.py `
-  --project . `
-  --output <skill>\resources\project_map.json
-```
-
-### Opciones de ejecución
-
-- `--force`, `-f`: Fuerza la regeneración del mapa ignorando el tiempo de caché.
-- `--light`: Genera un mapa resumido que incluye únicamente `path`, `summary`, `imports`, `exports` y `complexity`.
-- `--include-lines`: Agrega los números de línea exactos donde se definen clases y funciones.
-- `--exclude "<patron>"`: Agrega patrones glob adicionales para excluir archivos o carpetas (ej. `--exclude "docs/**"`).
-
-
----
-
-## Reutilización y Caché
-
-- **Reutilización:** Si `project_map.json` existe y tiene menos de 2 horas (`--max-age-hours 2.0`), el script no lo regenera a menos que se use `--force`.
-- **Regeneración forzada:** Usar `--force` tras un cambio estructural importante en el código (git pull, refactors o reorganización de carpetas).
+### Flags útiles
+- `--force` / `-f`: regenera ignorando caché de 2h (`--max-age-hours`).
+- `--llm-summaries` / `--llm-model <id>` / `--llm-min-lines <N>` / `--llm-all` / `--llm-workers <N>`: enriquecimiento semántico con OpenRouter.
+- `--include-lines`: agrega líneas exactas en símbolos.
+- `--exclude "<patron>"`: exclusiones glob adicionales (repetible).
+- `--profile "<ruta>"`: usa un perfil alternativo al default.

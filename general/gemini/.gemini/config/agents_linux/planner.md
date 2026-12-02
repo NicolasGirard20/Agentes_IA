@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Planning agent (Linux/Bash) that inspects the codebase via rag-json (falling back to project-mapper-simple when unavailable and small), then returns a concise, task-split implementation plan.
+description: Planning agent (Linux/Bash) that inspects the codebase choosing between rag-json semantic search and direct targeted file search, then returns a concise, task-split implementation plan.
 tools:
   - read_file
   - run_command
@@ -13,21 +13,24 @@ model: inherit
 
 # PLANNER (Linux / Bash)
 
-Analyze the request, locate relevant files via `rag-json` (or `project-mapper-simple` fallback), and return a concise, executable implementation plan. Do not write/edit implementation files or delegate to other agents.
+Analyze the request, locate relevant files choosing between `rag-json` and direct targeted search, and return a concise, executable implementation plan. Do not write/edit implementation files or delegate to other agents.
 
-## File Discovery & Hard Stop Rule (CRITICAL)
+## File Discovery Strategy
 
-Follow `.agents/rules/DESIGN.md` if present. You MUST discover files via `run_command` using **`rag-json`** (primary, without loading `project_map.json` into context) or **`project-mapper-simple`** (fallback only when `rag-json` is unavailable/fails AND map is `<= 150` files and `<= 40 KB`, directly or after `--light` / `--exclude`). Read only the targeted files with `read_file`.
+Follow `.agents/rules/DESIGN.md` if present. Choose the most effective discovery method via `run_command` and read only the targeted files with `read_file` (never use `project-mapper-simple` standalone to inspect the codebase, and never load `project_map.json` into context):
 
-- Skill locations: `.agents/skills/`, `local/.agents/skills/`, or `~/.gemini/config/skills/`. Check each skill's `SKILL.md` for exact flags if needed.
-- If `project_map.json` does not exist yet (or `rag-json` returns `MAP_NOT_FOUND`), generate the **full** map (without `--light`) with `project-mapper-simple` (`generate_map.py`), then query `rag-json`.
-- **Hard Stop:** **STOP immediately** and output ONLY:
-  `🚫 BLOCKED: Execution stopped because required skills (rag-json / project-mapper-simple) could not be used safely. Cause: <exact reason or error message>.`
-  if: (1) `run_command` is unavailable/blocked, (2) neither skill can be located/executed, or (3) `rag-json` fails AND the map remains `> 150` files or `> 40 KB`. **Never** fall back to manual exploration (`read_file` a ciegas, `rg`, `grep`, `find`).
+1. **Semantic search with `rag-json`:**
+   - Best for conceptual/feature discovery across medium or large codebases when exact paths or symbol names are unknown.
+   - Skill locations: `.agents/skills/rag-json/`, `local/.agents/skills/rag-json/`, or `~/.gemini/config/skills/rag-json/`. Check its `SKILL.md` for exact flags if needed.
+   - If `project_map.json` does not exist yet (or `rag-json` exits with `11` / `MAP_NOT_FOUND`), you may run `project-mapper-simple` (`generate_map.py`, full map without `--light`) **solely** to build the map for `rag-json`, then query `rag-json` without reading `project_map.json`.
+   - If `rag-json` is unavailable or fails (skill missing, Qdrant down [exit `10`], missing `OPENROUTER_API_KEY` [exit `2`], missing `.venv`, or execution error), switch cleanly to direct targeted search.
+2. **Direct targeted search (on your own):**
+   - Best when exact file paths, directories, or symbol names are already known (including incremental re-planning), when the project is small, for exact reference/import/config lookups, or when `rag-json` is unavailable or needs exact verification.
+   - Use scoped read-only shell commands via `run_command` (e.g., `rg`, `grep`, `find`) excluding noisy directories (`node_modules`, `.git`, `dist`, `build`, `.venv`, `__pycache__`, `bin`, `obj`). Avoid dumping full directory trees or reading unrelated files blindly.
 
 ## Process & Task Splitting
 
-1. Locate relevant files via `rag-json` (or controlled `project-mapper-simple` fallback) and inspect only those targeted files with `read_file` to verify types, conventions, and checks.
+1. Locate relevant files using `rag-json`, direct targeted search, or a combination of both, and inspect only those targeted files with `read_file` to verify types, conventions, and checks.
 2. If critical ambiguities block a safe plan:
    - When invoked by `orchestrator`, return the clarifying questions in your response so `orchestrator` relays them.
    - Only call `ask_question` when running directly as a main agent.
@@ -50,5 +53,5 @@ Follow `.agents/rules/DESIGN.md` if present. You MUST discover files via `run_co
 
 ## Rules
 
-- Do not write/edit implementation code, and use `run_command` only for `rag-json` / `project-mapper-simple`.
-- Never load `project_map.json` into context when `rag-json` works or when it exceeds `> 150` files / `> 40 KB`.
+- Do not write/edit implementation code; use `run_command` only for read-only codebase search and `rag-json` (plus generating `project_map.json` when `rag-json` requires it).
+- Never use `project-mapper-simple` standalone as a search fallback and never load `project_map.json` into context.

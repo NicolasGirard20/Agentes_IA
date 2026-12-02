@@ -311,6 +311,41 @@ def extract_docstrings(entry: dict) -> str:
     return " | ".join(docs[:10])
 
 
+def extract_contracts_text(entry: dict) -> str:
+    """Aplana el campo contracts (endpoints, data_access, config_keys, di_bindings) a texto."""
+    contracts = entry.get("contracts")
+    if not isinstance(contracts, dict) or not contracts:
+        return ""
+    labels = {
+        "endpoints": "endpoints",
+        "data_access": "datos",
+        "config_keys": "config",
+        "di_bindings": "di",
+    }
+    parts = []
+    for key, label in labels.items():
+        vals = contracts.get(key)
+        if isinstance(vals, list) and vals:
+            parts.append(f"{label}: {', '.join(str(v) for v in vals[:12])}")
+    return " | ".join(parts)
+
+
+def _doc_fingerprint(entry: dict, depends_on: list[str], dependents: list[str]) -> str:
+    """Hash estable por documento para habilitar reindexado incremental en Qdrant."""
+    payload = {
+        "content_hash": entry.get("content_hash", ""),
+        "role": entry.get("role", ""),
+        "summary": entry.get("summary", ""),
+        "context": entry.get("context", ""),
+        "keywords": entry.get("keywords", []),
+        "contracts": entry.get("contracts", {}),
+        "depends_on": depends_on,
+        "dependents": dependents,
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:24]
+
+
 def flatten_file_entry(
     file_entry: dict,
     dependents: list[str] | None = None,
@@ -325,6 +360,7 @@ def flatten_file_entry(
     language = file_entry.get("language", "desconocido")
     symbols = extract_symbols(file_entry)
     docstrings = extract_docstrings(file_entry)
+    contracts_text = extract_contracts_text(file_entry)
     imports = file_entry.get("imports", [])
     complexity = file_entry.get("complexity", "")
 
@@ -338,6 +374,8 @@ def flatten_file_entry(
     parts.append(f"Resumen: {summary}")
     if context:
         parts.append(f"Contexto: {context}")
+    if contracts_text:
+        parts.append(f"Contratos: {contracts_text}")
     if keywords:
         parts.append(f"Palabras clave: {', '.join(str(k) for k in keywords[:20])}")
     if symbols:
@@ -414,7 +452,7 @@ def compute_idf(docs_tokens: list[list[str]]) -> dict[str, float]:
 
 def sparse_from_fields(fields: dict[str, list[str]], idf: dict[str, float]) -> models.SparseVector:
     tf = Counter()
-    weights = {"symbols": 4, "path": 3, "context": 2, "summary": 2, "imports": 1, "depends_on": 1, "dependents": 1}
+    weights = {"symbols": 4, "path": 3, "contracts": 3, "context": 2, "summary": 2, "imports": 1, "depends_on": 1, "dependents": 1}
     for name, toks in fields.items():
         w = weights.get(name, 1)
         for tok in toks:
@@ -568,6 +606,7 @@ class ProjectMapEngine:
             fields_list.append({
                 "path": tokenize(path),
                 "symbols": tokenize(" ".join(extract_symbols(entry))),
+                "contracts": tokenize(extract_contracts_text(entry)),
                 "context": tokenize(rich_context),
                 "summary": tokenize(entry.get("summary", "")),
                 "imports": tokenize(" ".join(entry.get("imports", []))),
@@ -586,13 +625,14 @@ class ProjectMapEngine:
             except Exception:
                 pass
 
+        SCHEMA_VERSION = 3
         collection_exists = self.client.collection_exists(self.collection_name)
         if (
             not force
             and collection_exists
             and state.get("map_hash") == file_hash
             and state.get("model") == self.embed_model
-            and state.get("schema_version") == 2
+            and state.get("schema_version") == SCHEMA_VERSION
         ):
             cached_idf = state.get("idf")
             if isinstance(cached_idf, dict) and cached_idf:
@@ -603,6 +643,114 @@ class ProjectMapEngine:
         selected, dependents_map, dep_graph, fields_list = self._build_selected_and_fields(skip_junk=skip_junk)
         if not selected:
             print("No hay documentos para indexar.", file=sys.stderr)
+            return
+
+        all_doc_tokens = [sorted(set(sum(f.values(), []))) for f in fields_list]
+        idf = compute_idf(all_doc_tokens)
+        self._idf = idf
+
+        doc_hashes: dict[str, str] = {}
+        for entry in selected:
+            path = entry.get("path", "")
+            deps = sorted(dependents_map.get(path, []))
+            depends_on = sorted(dep_graph.get(path, []))
+            doc_hashes[path] = _doc_fingerprint(entry, depends_on, deps)
+
+        can_incremental = (
+            not force
+            and collection_exists
+            and state.get("model") == self.embed_model
+            and state.get("schema_version") == SCHEMA_VERSION
+            and isinstance(state.get("doc_hashes"), dict)
+        )
+
+        def _make_point(entry: dict, fields: dict[str, list[str]], vec: np.ndarray) -> models.PointStruct:
+            path = entry.get("path", "")
+            deps = sorted(dependents_map.get(path, []))
+            depends_on = sorted(dep_graph.get(path, []))
+            point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{self.project_name}:{path}"))
+            return models.PointStruct(
+                id=point_id,
+                vector={
+                    "dense": vec.tolist(),
+                    "sparse": sparse_from_fields(fields, idf),
+                },
+                payload={
+                    "project": self.project_name,
+                    "file": path,
+                    "language": entry.get("language", "unknown"),
+                    "role": entry.get("role", ""),
+                    "summary": entry.get("summary", ""),
+                    "context": entry.get("context", ""),
+                    "keywords": entry.get("keywords", []),
+                    "contracts": entry.get("contracts", {}),
+                    "docstrings": extract_docstrings(entry),
+                    "imports": entry.get("imports", []),
+                    "exports": [x.get("name") if isinstance(x, dict) else x for x in entry.get("exports", [])],
+                    "functions": [x.get("name") if isinstance(x, dict) else x for x in entry.get("functions", [])],
+                    "classes": [x.get("name") if isinstance(x, dict) else x for x in entry.get("classes", [])],
+                    "complexity": entry.get("complexity", ""),
+                    "size_lines": entry.get("size_lines", 0),
+                    "depends_on": depends_on,
+                    "dependents": deps,
+                },
+            )
+
+        if can_incremental:
+            old_hashes: dict[str, str] = state["doc_hashes"]
+            changed_indices = [
+                idx
+                for idx, entry in enumerate(selected)
+                if old_hashes.get(entry.get("path", "")) != doc_hashes.get(entry.get("path", ""))
+            ]
+            removed_paths = [p for p in old_hashes if p not in doc_hashes]
+
+            if changed_indices or removed_paths:
+                print(
+                    f"Reindexado incremental en '{self.collection_name}': "
+                    f"{len(changed_indices)} actualizados, {len(removed_paths)} eliminados...",
+                    file=sys.stderr,
+                )
+            if changed_indices:
+                texts = [
+                    flatten_file_entry(
+                        selected[i],
+                        sorted(dependents_map.get(selected[i].get("path", ""), [])),
+                        sorted(dep_graph.get(selected[i].get("path", ""), [])),
+                    )
+                    for i in changed_indices
+                ]
+                vectors = embed_texts(texts, model=self.embed_model, api_key=self.api_key, batch_size=self.embed_batch)
+                points = [
+                    _make_point(selected[i], fields_list[i], vec)
+                    for i, vec in zip(changed_indices, vectors)
+                ]
+                for i in range(0, len(points), 64):
+                    self.client.upsert(collection_name=self.collection_name, points=points[i:i + 64], wait=True)
+
+            if removed_paths:
+                removed_ids = [
+                    str(uuid.uuid5(uuid.NAMESPACE_URL, f"{self.project_name}:{p}"))
+                    for p in removed_paths
+                ]
+                self.client.delete(
+                    collection_name=self.collection_name,
+                    points_selector=models.PointIdsList(points=removed_ids),
+                    wait=True,
+                )
+
+            state_file.write_text(
+                json.dumps({
+                    "schema_version": SCHEMA_VERSION,
+                    "map_hash": file_hash,
+                    "model": self.embed_model,
+                    "project": self.project_name,
+                    "points": len(selected),
+                    "doc_hashes": doc_hashes,
+                    "idf": idf,
+                }, indent=2),
+                encoding="utf-8",
+            )
             return
 
         print(
@@ -620,10 +768,6 @@ class ProjectMapEngine:
             for entry in selected
         ]
 
-        all_doc_tokens = [sorted(set(sum(f.values(), []))) for f in fields_list]
-        idf = compute_idf(all_doc_tokens)
-        self._idf = idf
-
         vectors = embed_texts(texts, model=self.embed_model, api_key=self.api_key, batch_size=self.embed_batch)
         dim = int(len(vectors[0]))
 
@@ -636,50 +780,19 @@ class ProjectMapEngine:
             sparse_vectors_config={"sparse": models.SparseVectorParams(index=models.SparseIndexParams(on_disk=False))},
         )
 
-        points = []
-        for entry, fields, vec in zip(selected, fields_list, vectors):
-            path = entry.get("path", "")
-            deps = sorted(dependents_map.get(path, []))
-            depends_on = sorted(dep_graph.get(path, []))
-            point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{self.project_name}:{path}"))
-            points.append(
-                models.PointStruct(
-                    id=point_id,
-                    vector={
-                        "dense": vec.tolist(),
-                        "sparse": sparse_from_fields(fields, idf),
-                    },
-                    payload={
-                        "project": self.project_name,
-                        "file": path,
-                        "language": entry.get("language", "unknown"),
-                        "role": entry.get("role", ""),
-                        "summary": entry.get("summary", ""),
-                        "context": entry.get("context", ""),
-                        "keywords": entry.get("keywords", []),
-                        "docstrings": extract_docstrings(entry),
-                        "imports": entry.get("imports", []),
-                        "exports": [x.get("name") if isinstance(x, dict) else x for x in entry.get("exports", [])],
-                        "functions": [x.get("name") if isinstance(x, dict) else x for x in entry.get("functions", [])],
-                        "classes": [x.get("name") if isinstance(x, dict) else x for x in entry.get("classes", [])],
-                        "complexity": entry.get("complexity", ""),
-                        "size_lines": entry.get("size_lines", 0),
-                        "depends_on": depends_on,
-                        "dependents": deps,
-                    },
-                )
-            )
+        points = [_make_point(entry, fields, vec) for entry, fields, vec in zip(selected, fields_list, vectors)]
 
         for i in range(0, len(points), 64):
             self.client.upsert(collection_name=self.collection_name, points=points[i:i + 64], wait=True)
 
         state_file.write_text(
             json.dumps({
-                "schema_version": 2,
+                "schema_version": SCHEMA_VERSION,
                 "map_hash": file_hash,
                 "model": self.embed_model,
                 "project": self.project_name,
                 "points": len(points),
+                "doc_hashes": doc_hashes,
                 "idf": idf,
             }, indent=2),
             encoding="utf-8",
@@ -763,9 +876,10 @@ class ProjectMapEngine:
             cosine = float(np.dot(dense_vec, query_dense))
             dense_norm = max(0.0, min(1.0, (cosine - DENSE_FLOOR) / (1.0 - DENSE_FLOOR)))
 
-            # Puntuación léxica (incluye symbols, path, context, summary, imports y dependents)
+            # Puntuación léxica (incluye symbols, path, contracts, context, summary, imports y dependents)
             doc_symbols = set(tokenize(" ".join(payload.get("functions", []) + payload.get("classes", []) + payload.get("exports", []))))
             doc_path = set(tokenize(payload.get("file", "")))
+            doc_contracts = set(tokenize(extract_contracts_text(payload)))
             doc_context = set(tokenize(" ".join([
                 payload.get("role", ""),
                 payload.get("context", ""),
@@ -781,10 +895,15 @@ class ProjectMapEngine:
             matched = []
             for tok in query_tokens:
                 w = 1.0 if tok in primary_set else 0.5
+                if tok in GENERIC_WORDS:
+                    w *= 0.4
                 if tok in doc_symbols:
                     lex_score += 3.5 * w
                     matched.append(tok)
                 elif tok in doc_path:
+                    lex_score += 3.0 * w
+                    matched.append(tok)
+                elif tok in doc_contracts:
                     lex_score += 3.0 * w
                     matched.append(tok)
                 elif tok in doc_context:

@@ -163,6 +163,7 @@ def build_summary_and_context(
     language: str,
     extracted: Dict[str, Any],
     role: str,
+    contracts: Optional[Dict[str, List[str]]] = None,
 ) -> Tuple[str, str, List[str]]:
     """Build a concise natural-language summary, dense RAG context, and keywords."""
     classes = extracted.get("classes", [])
@@ -193,7 +194,7 @@ def build_summary_and_context(
     if extracted.get("namespace"):
         context_parts.append(f"Namespace: {extracted['namespace']}.")
     if extracted.get("header_doc"):
-        context_parts.append(f"Descripción: {clip_text(extracted['header_doc'], 220)}.")
+        context_parts.append(f"Descripción: {clip_text(extracted['header_doc'], 240)}.")
 
     class_docs = [
         f"{c['name']}: {clip_text(c['docstring'], 120)}"
@@ -211,13 +212,28 @@ def build_summary_and_context(
     if func_docs:
         context_parts.append("Operaciones: " + "; ".join(func_docs[:5]) + ".")
 
+    contract_kw: List[str] = []
+    if contracts:
+        label_map = {
+            "endpoints": "Endpoints",
+            "data_access": "Acceso a datos",
+            "config_keys": "Config/Env",
+            "di_bindings": "DI",
+        }
+        for key, label in label_map.items():
+            vals = contracts.get(key) or []
+            if vals:
+                context_parts.append(f"{label}: " + ", ".join(vals[:8]) + ".")
+                contract_kw.extend(vals[:8])
+
     for note in notes[:6]:
         if note:
             context_parts.append(clip_text(note, 180))
 
-    context = clip_text(" ".join(context_parts), 700)
+    context = clip_text(" ".join(context_parts), 1200)
 
     kw_candidates: List[str] = []
+    kw_candidates.extend(contract_kw)
     kw_candidates.extend(raw_keywords)
     kw_candidates.extend(class_names[:8])
     kw_candidates.extend(public_funcs[:12])

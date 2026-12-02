@@ -18,10 +18,8 @@ flowchart TD
     TEST_BUILD --> TEST_OUT(["Resultados en test/results/ y reporte"])
 
     %% Flujo principal: orchestrator -> planner
-    ORCH -->|"1. Invoca (inherit)"| PLAN["planner\nPre-flight obligatorio: rag-json (fallback project-mapper-simple)"]
-    PLAN --> PLAN_GATE{"¿Skills OK y mapa dentro de umbral?\n(<=150 archivos y <=40 KB)"}
-    PLAN_GATE -->|"No"| PLAN_BLOCK(["🚫 BLOCKED: aborta sin planificar"])
-    PLAN_GATE -->|"Sí"| PLAN_AMB{"¿Ambigüedades críticas?"}
+    ORCH -->|"1. Invoca (inherit)"| PLAN["planner\nDescubre archivos eligiendo entre rag-json y búsqueda directa acotada"]
+    PLAN --> PLAN_AMB{"¿Ambigüedades críticas?"}
     PLAN_AMB -->|"Sí"| CLARIFY["orchestrator pregunta al usuario\ny reenvía respuestas a planner"]
     CLARIFY --> PLAN
     PLAN_AMB -->|"No"| PLAN_OUT["Plan dividido en tareas\n(Depends on, Writable files, Complexity, Commit, UI Verification)"]
@@ -89,14 +87,14 @@ flowchart TD
     classDef decision fill:#fff7ed,stroke:#ea580c,color:#111827;
     classDef stop fill:#fef2f2,stroke:#dc2626,color:#111827;
     class ORCH,PLAN,BO,AGY,VER,VC,TEST,TEST_BUILD,VC_EXEC agent;
-    class ENTRY,PLAN_GATE,PLAN_AMB,APPROVE,TASK_RES,BUILD_OK,BUILD_FAIL_ASK,UI_DEC,ORDER_ASK,POST_VER_COMMIT,VER_RES,VER_BLOCK_ASK,VER_FAIL_ASK,COMMIT_ASK,VC_GATE,POST_VC,POST_VC_ASK,TEST_SCOPE decision;
-    class PLAN_BLOCK,END_STOP,VC_BLOCK stop;
+    class ENTRY,PLAN_AMB,APPROVE,TASK_RES,BUILD_OK,BUILD_FAIL_ASK,UI_DEC,ORDER_ASK,POST_VER_COMMIT,VER_RES,VER_BLOCK_ASK,VER_FAIL_ASK,COMMIT_ASK,VC_GATE,POST_VC,POST_VC_ASK,TEST_SCOPE decision;
+    class END_STOP,VC_BLOCK stop;
 ```
 
 ## Lectura fiel del flujo
 
 - **`orchestrator`** es el único coordinador principal (`mainAgent: true`, `subagent: false`): no inspecciona código, no escribe planes ni edita archivos del proyecto (solo inicializa `<artifact-dir>/workers-status.md`). Coordina a `planner`, `build-orquestor-cli`, `verifier` y `version-control`, y vigila demoras sin respuesta mediante un watchdog (`schedule` de `300s`/`780s` + `manage_subagents`). Cuando `build-orquestor-cli` finaliza todas las tareas con éxito y `UI Verification != none`, pregunta al usuario de forma interactiva si prefiere ejecutar primero `verifier` o `control-versiones` (`version-control`), y lleva control de `committedTasks` para que un eventual re-plan posterior de `verifier` solo commitee los cambios delta nuevos.
-- **`planner`** exige pre-flight con `rag-json` (o `project-mapper-simple` como fallback solo si `rag-json` no está disponible y el mapa tiene `<= 150` archivos y `<= 40 KB`); si no, aborta con `🚫 BLOCKED`. Divide el plan en tareas con `Writable files` disjuntos, `Depends on`, `Complexity`, `Commit` y `UI Verification`. Ante fallos de build o de `verifier`, hace **re-planificación incremental** sobre los archivos ya modificados (respetando las tareas ya commiteadas).
+- **`planner`** descubre archivos eligiendo entre búsqueda semántica con `rag-json` (generando el mapa con `project-mapper-simple` solo si `rag-json` reporta `MAP_NOT_FOUND`, sin leer nunca `project_map.json`) y búsqueda directa acotada (`rg` / `Select-String` / `Get-ChildItem` + `read_file`), sin usar `project-mapper-simple` como fallback independiente. Divide el plan en tareas con `Writable files` disjuntos, `Depends on`, `Complexity`, `Commit` y `UI Verification`. Ante fallos de build o de `verifier`, hace **re-planificación incremental** sobre los archivos ya modificados (respetando las tareas ya commiteadas).
 - **`build-orquestor-cli`** (`model: flash`) nunca edita código directamente: lanza hasta 5 workers `agy` CLI en paralelo (`--sandbox`, `--output-format json`) para tareas independientes, vigila progreso re-armando `schedule` (`600s`) + `manage_task` mientras queden workers corriendo, reintenta una vez en `FAILED` con un modelo superior y solo ejecuta `Final Checks` si todas las tareas terminan `✅ DONE`.
 - **`verifier`** valida flujos web/UI en vivo con `playwright-cli` (`playwright-cli.cmd` en PowerShell de Windows, sesión `-s=verify`), revisando `snapshot`, `console` y `requests`, guardando capturas en `<artifact-dir>` y cerrando siempre sesión y servidor al finalizar. Es de solo lectura sobre el código del repositorio y distingue `FAILED` (re-planificable en `planner` con tope de 1 ciclo por defecto) de `BLOCKED` (problema de entorno/servidor que resuelve el usuario).
 - **`version-control`** (`control-versiones.md`, `model: flash_lite`, `commandExecutionPolicy: eager`) solo actúa tras aprobación explícita del usuario y recibe un manifiesto `COMMITS` + `PUSH`. Bloquea si detecta archivos sensibles o cambios ya en staging (`git diff --cached --name-only`). Soporta PowerShell y Bash para los commits y, cuando `PUSH: yes`, valida que no haya `detached HEAD`, detecta si existe upstream (`@{u}`) y ejecuta `git push` o `git push -u origin HEAD` (respaldado por `permissions.allow: ["command(git push)"]` y manteniendo `--force` / `-f` bloqueados en `permissions.deny` dentro de `settings.json`).
