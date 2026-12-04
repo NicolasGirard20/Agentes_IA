@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 DEFAULT_LLM_MODEL = "deepseek/deepseek-v3.2"
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -207,13 +207,47 @@ def _summarize_one(
     return _parse_llm_json(message.get("content", ""))
 
 
-def _apply_enrichment(item: Dict[str, Any], enriched: Dict[str, Any]) -> None:
+def qualifies_for_llm(
+    item: Dict[str, Any],
+    min_lines: int = 20,
+    summarize_all: bool = False,
+) -> bool:
+    """Return True when a file entry is eligible for LLM enrichment."""
+    lang = str(item.get("language", "")).lower()
+    size_lines = int(item.get("size_lines", 0))
+    return (size_lines >= 5) if summarize_all else (lang in CODE_LANGUAGES and size_lines >= min_lines)
+
+
+def has_valid_llm_summary(item: Dict[str, Any], model: str) -> bool:
+    """Return True when an item already carries an LLM summary for (model, content_hash)."""
+    meta = item.get("llm_summary")
+    content_hash = item.get("content_hash", "")
+    if not isinstance(meta, dict) or not content_hash:
+        return False
+    return (
+        meta.get("model") == model
+        and meta.get("content_hash") == content_hash
+        and bool(item.get("summary"))
+    )
+
+
+def _apply_enrichment(
+    item: Dict[str, Any],
+    enriched: Dict[str, Any],
+    model: Optional[str] = None,
+) -> None:
     if enriched.get("summary"):
         item["summary"] = enriched["summary"]
     if enriched.get("business_context"):
+        biz = enriched["business_context"]
         existing_ctx = item.get("context", "")
-        combined = f"{enriched['business_context']} {existing_ctx}".strip()
-        item["context"] = _clip(combined, 1200)
+        if not existing_ctx:
+            item["context"] = _clip(biz, 1200)
+        elif existing_ctx.startswith(biz) or biz in existing_ctx:
+            item["context"] = _clip(existing_ctx, 1200)
+        else:
+            combined = f"{biz} {existing_ctx}".strip()
+            item["context"] = _clip(combined, 1200)
     if enriched.get("domain_keywords"):
         existing_kw = list(item.get("keywords", []))
         merged: List[str] = []
@@ -226,6 +260,11 @@ def _apply_enrichment(item: Dict[str, Any], enriched: Dict[str, Any]) -> None:
                 if len(merged) >= 30:
                     break
         item["keywords"] = merged
+    if model and item.get("content_hash"):
+        item["llm_summary"] = {
+            "model": model,
+            "content_hash": item["content_hash"],
+        }
 
 
 def _load_cache(cache_path: Path) -> Dict[str, Any]:
@@ -239,15 +278,53 @@ def _load_cache(cache_path: Path) -> Dict[str, Any]:
 
 
 def _save_cache(cache_path: Path, cache: Dict[str, Any]) -> None:
+    tmp_path = cache_path.with_name(f".{cache_path.name}.{os.getpid()}.tmp")
     try:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(cache, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp_path.write_text(json.dumps(cache, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(tmp_path, cache_path)
     except OSError as exc:
         print(f"[llm-enricher] Aviso: no se pudo guardar caché en {cache_path}: {exc}", file=sys.stderr)
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
+
+
+def hydrate_cache_from_items(
+    cache: Dict[str, Any],
+    items: Sequence[Dict[str, Any]],
+    model: str,
+) -> int:
+    """Seed missing cache entries from existing map items that already carry valid LLM metadata."""
+    added = 0
+    prefix = f"{model}::"
+    for item in items:
+        if not has_valid_llm_summary(item, model):
+            continue
+        path = item.get("path", "")
+        content_hash = item.get("content_hash", "")
+        if not path or not content_hash:
+            continue
+        cache_key = f"{prefix}{path}"
+        existing = cache.get(cache_key)
+        if isinstance(existing, dict) and existing.get("hash") == content_hash and existing.get("data"):
+            continue
+        cache[cache_key] = {
+            "hash": content_hash,
+            "data": {
+                "summary": item.get("summary", ""),
+                "business_context": item.get("context", ""),
+                "domain_keywords": list(item.get("keywords", []))[:12],
+            },
+        }
+        added += 1
+    return added
 
 
 def enrich_files_with_llm(
-    items_with_content: Sequence[Tuple[Dict[str, Any], str]],
+    items_with_content: Sequence[Tuple[Dict[str, Any], Union[str, Callable[[], str]]]],
     cache_path: Path,
     project_path: Path,
     model: str = DEFAULT_LLM_MODEL,
@@ -256,33 +333,84 @@ def enrich_files_with_llm(
     max_workers: int = 4,
     api_key: Optional[str] = None,
     stack_hint: Sequence[str] = (),
+    refresh: bool = False,
+    target_paths: Optional[Set[str]] = None,
+    active_paths: Optional[Set[str]] = None,
+    seed_items: Sequence[Dict[str, Any]] = (),
+    checkpoint_every: int = 5,
 ) -> Dict[str, int]:
     """Enrich qualifying file entries in-place using cached OpenRouter LLM calls."""
     stats = {"cached": 0, "generated": 0, "skipped": 0, "failed": 0}
     cache = _load_cache(cache_path)
+    cache_dirty = False
+
+    if seed_items:
+        if hydrate_cache_from_items(cache, seed_items, model) > 0:
+            cache_dirty = True
+
+    prefix = f"{model}::"
+    hash_index: Dict[str, Dict[str, Any]] = {}
+    if not refresh:
+        for k, v in cache.items():
+            if k.startswith(prefix) and isinstance(v, dict) and v.get("hash") and v.get("data"):
+                hash_index.setdefault(str(v["hash"]), v["data"])
+
     pending: List[Tuple[Dict[str, Any], str, str]] = []
 
-    for item, content in items_with_content:
+    for item, content_or_loader in items_with_content:
         path = item.get("path", "")
-        lang = str(item.get("language", "")).lower()
-        size_lines = int(item.get("size_lines", 0))
         content_hash = item.get("content_hash", "")
 
-        qualifies = (size_lines >= 5) if summarize_all else (lang in CODE_LANGUAGES and size_lines >= min_lines)
-        if not qualifies:
+        if not qualifies_for_llm(item, min_lines=min_lines, summarize_all=summarize_all):
             stats["skipped"] += 1
             continue
 
-        cache_key = f"{model}::{path}"
-        cached_entry = cache.get(cache_key)
-        if isinstance(cached_entry, dict) and cached_entry.get("hash") == content_hash and cached_entry.get("data"):
-            _apply_enrichment(item, cached_entry["data"])
+        if target_paths is not None and path not in target_paths:
+            if has_valid_llm_summary(item, model):
+                stats["cached"] += 1
+            else:
+                stats["skipped"] += 1
+            continue
+
+        cache_key = f"{prefix}{path}"
+
+        if not refresh and has_valid_llm_summary(item, model):
+            if not isinstance(cache.get(cache_key), dict) or cache[cache_key].get("hash") != content_hash:
+                if hydrate_cache_from_items(cache, (item,), model) > 0:
+                    cache_dirty = True
             stats["cached"] += 1
             continue
 
+        if not refresh:
+            cached_entry = cache.get(cache_key)
+            if isinstance(cached_entry, dict) and cached_entry.get("hash") == content_hash and cached_entry.get("data"):
+                _apply_enrichment(item, cached_entry["data"], model=model)
+                stats["cached"] += 1
+                continue
+
+            reused_data = hash_index.get(content_hash) if content_hash else None
+            if reused_data:
+                _apply_enrichment(item, reused_data, model=model)
+                cache[cache_key] = {"hash": content_hash, "data": reused_data}
+                cache_dirty = True
+                stats["cached"] += 1
+                continue
+
+        content = content_or_loader() if callable(content_or_loader) else content_or_loader
         pending.append((item, content, cache_key))
 
+    if active_paths is not None:
+        stale_keys = [
+            k for k in cache.keys()
+            if k.startswith(prefix) and k[len(prefix):] not in active_paths
+        ]
+        for k in stale_keys:
+            del cache[k]
+            cache_dirty = True
+
     if not pending:
+        if cache_dirty:
+            _save_cache(cache_path, cache)
         return stats
 
     resolved_key = resolve_openrouter_api_key(project_path, api_key)
@@ -291,34 +419,46 @@ def enrich_files_with_llm(
             "[llm-enricher] Aviso: falta OPENROUTER_API_KEY; se omite el enriquecimiento LLM y se conservan los resúmenes heurísticos.",
             file=sys.stderr,
         )
+        if cache_dirty:
+            _save_cache(cache_path, cache)
         stats["failed"] += len(pending)
         return stats
 
     workers = max(1, min(int(max_workers), 8))
+    checkpoint_step = max(1, int(checkpoint_every))
+    unsaved = 0
     print(
         f"[llm-enricher] Generando resúmenes con {model} para {len(pending)} archivo(s) (workers={workers})...",
         file=sys.stderr,
     )
 
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        future_map = {
-            executor.submit(_summarize_one, item, content, model, resolved_key, stack_hint): (item, cache_key)
-            for item, content, cache_key in pending
-        }
-        for future in as_completed(future_map):
-            item, cache_key = future_map[future]
-            try:
-                result = future.result()
-                if result:
-                    _apply_enrichment(item, result)
-                    cache[cache_key] = {"hash": item.get("content_hash", ""), "data": result}
-                    stats["generated"] += 1
-                else:
+    try:
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            future_map = {
+                executor.submit(_summarize_one, item, content, model, resolved_key, stack_hint): (item, cache_key)
+                for item, content, cache_key in pending
+            }
+            for future in as_completed(future_map):
+                item, cache_key = future_map[future]
+                try:
+                    result = future.result()
+                    if result:
+                        _apply_enrichment(item, result, model=model)
+                        cache[cache_key] = {"hash": item.get("content_hash", ""), "data": result}
+                        stats["generated"] += 1
+                        unsaved += 1
+                        cache_dirty = True
+                        if unsaved >= checkpoint_step:
+                            _save_cache(cache_path, cache)
+                            unsaved = 0
+                            cache_dirty = False
+                    else:
+                        stats["failed"] += 1
+                except Exception as exc:
+                    print(f"[llm-enricher] Error resumiendo {item.get('path')}: {exc}", file=sys.stderr)
                     stats["failed"] += 1
-            except Exception as exc:
-                print(f"[llm-enricher] Error resumiendo {item.get('path')}: {exc}", file=sys.stderr)
-                stats["failed"] += 1
+    finally:
+        if cache_dirty:
+            _save_cache(cache_path, cache)
 
-    if stats["generated"] > 0:
-        _save_cache(cache_path, cache)
     return stats

@@ -283,9 +283,188 @@ def test_llm_enricher_and_hash_cache() -> None:
             assert pm2["files"][0]["summary"] == "Calcula facturación escalonada de pedidos."
 
 
+def test_incremental_structural_diff_and_noop() -> None:
+    from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        (root / "src").mkdir()
+        (root / "src" / "keep.py").write_text("def keep_fn():\n    return 1\n", encoding="utf-8")
+        (root / "src" / "edit.py").write_text("def before_fn():\n    return 2\n", encoding="utf-8")
+        (root / "src" / "drop.py").write_text("def drop_fn():\n    return 3\n", encoding="utf-8")
+        out_dir = root / "out"
+        state_path = out_dir / ".mapper_state.json"
+
+        m1 = MODULE.ProjectMapper(root, state_path=state_path)
+        map1, changed1 = m1.generate_or_update()
+        assert changed1 is True
+        assert m1.last_stats["added"] == 3
+        assert state_path.is_file()
+
+        # Unchanged run must short-circuit without re-extracting files
+        m2 = MODULE.ProjectMapper(root, state_path=state_path)
+        with patch.object(m2, "_extract_item", wraps=m2._extract_item) as spy_extract:
+            map2, changed2 = m2.generate_or_update(existing_map=map1)
+            assert changed2 is False
+            assert spy_extract.call_count == 0
+            assert m2.last_stats["unchanged"] == 3
+            assert m2.last_stats["wrote_map"] is False
+            assert map2 is map1
+
+        # Add, edit, and delete files: only touched paths are extracted
+        (root / "src" / "drop.py").unlink()
+        (root / "src" / "edit.py").write_text(
+            "from .keep import keep_fn\ndef after_fn():\n    return keep_fn()\n",
+            encoding="utf-8",
+        )
+        (root / "src" / "added.py").write_text("def added_fn():\n    return 4\n", encoding="utf-8")
+
+        m3 = MODULE.ProjectMapper(root, state_path=state_path)
+        with patch.object(m3, "_extract_item", wraps=m3._extract_item) as spy_extract:
+            map3, changed3 = m3.generate_or_update(existing_map=map1)
+            assert changed3 is True
+            assert spy_extract.call_count == 2  # edit.py and added.py only
+            assert m3.last_stats["unchanged"] == 1
+            assert m3.last_stats["modified"] == 1
+            assert m3.last_stats["added"] == 1
+            assert m3.last_stats["deleted"] == 1
+
+        by_path = {f["path"]: f for f in map3["files"]}
+        assert set(by_path.keys()) == {"src/added.py", "src/edit.py", "src/keep.py"}
+        assert [f["name"] for f in by_path["src/edit.py"]["functions"]] == ["after_fn"]
+        assert "src/keep.py" in map3["dependency_graph"]["src/edit.py"]
+
+
+def test_incremental_llm_rename_checkpoint_and_only_missing() -> None:
+    from unittest.mock import patch
+    import llm_enricher
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        (root / "src").mkdir()
+        body_a = "\n".join([f"def alpha_{i}(x):\n    return x + {i}" for i in range(12)]) + "\n"
+        body_b = "\n".join([f"def beta_{i}(x):\n    return x * {i}" for i in range(12)]) + "\n"
+        (root / "src" / "alpha.py").write_text(body_a, encoding="utf-8")
+        (root / "src" / "beta.py").write_text(body_b, encoding="utf-8")
+
+        out_dir = root / "out"
+        cache_path = out_dir / ".llm_summary_cache.json"
+        state_path = out_dir / ".mapper_state.json"
+
+        # 1. Generate initial structural map without LLM
+        m_init = MODULE.ProjectMapper(root, llm_cache_path=cache_path, state_path=state_path)
+        map_init, _ = m_init.generate_or_update()
+
+        calls = []
+
+        def fake_post(payload, api_key):
+            user_prompt = payload["messages"][1]["content"]
+            calls.append(user_prompt)
+            if "src/beta.py" in user_prompt and len(calls) == 2:
+                raise RuntimeError("transient failure")
+            label = "Alpha" if "alpha" in user_prompt else "Beta"
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "summary": f"Resumen {label}.",
+                                    "business_context": f"Contexto de negocio {label}.",
+                                    "domain_keywords": [label.lower(), "dominio"],
+                                }
+                            )
+                        }
+                    }
+                ]
+            }
+
+        # 2. --only-missing-llm with partial failure must checkpoint alpha.py
+        with patch.object(llm_enricher, "_post_openrouter", side_effect=fake_post):
+            m_partial = MODULE.ProjectMapper(
+                root,
+                only_missing_llm=True,
+                llm_workers=1,
+                llm_api_key="fake-key",
+                llm_cache_path=cache_path,
+                state_path=state_path,
+            )
+            map_partial, changed_partial = m_partial.generate_or_update(existing_map=map_init)
+            assert changed_partial is True
+            assert m_partial.last_stats["llm_stats"]["generated"] == 1
+            assert m_partial.last_stats["llm_stats"]["failed"] == 1
+            cached_raw = json.loads(cache_path.read_text(encoding="utf-8"))
+            assert any(k.endswith("::src/alpha.py") for k in cached_raw)
+
+            # 3. Retry --only-missing-llm: only beta.py should hit OpenRouter
+            m_retry = MODULE.ProjectMapper(
+                root,
+                only_missing_llm=True,
+                llm_workers=1,
+                llm_api_key="fake-key",
+                llm_cache_path=cache_path,
+                state_path=state_path,
+            )
+            map_complete, changed_retry = m_retry.generate_or_update(existing_map=map_partial)
+            assert changed_retry is True
+            assert len(calls) == 3  # 2 initial + 1 retry for beta.py only
+            assert m_retry.last_stats["llm_stats"]["cached"] == 1
+            assert m_retry.last_stats["llm_stats"]["generated"] == 1
+
+        # 4. Rename alpha.py -> alpha_v2.py (same content): reuse by content_hash + prune old key
+        (root / "src" / "alpha.py").unlink()
+        (root / "src" / "alpha_v2.py").write_text(body_a, encoding="utf-8")
+
+        with patch.object(llm_enricher, "_post_openrouter", side_effect=fake_post):
+            m_rename = MODULE.ProjectMapper(
+                root,
+                llm_summaries=True,
+                llm_api_key="fake-key",
+                llm_cache_path=cache_path,
+                state_path=state_path,
+            )
+            map_renamed, changed_rename = m_rename.generate_or_update(existing_map=map_complete)
+            assert changed_rename is True
+            assert len(calls) == 3  # zero new LLM calls on rename
+            assert m_rename.last_stats["llm_stats"]["cached"] == 2
+            cached_after_rename = json.loads(cache_path.read_text(encoding="utf-8"))
+            assert not any(k.endswith("::src/alpha.py") for k in cached_after_rename)
+            assert any(k.endswith("::src/alpha_v2.py") for k in cached_after_rename)
+
+            # 5. Delete cache file and run --full --llm-summaries: hydrates from map_renamed
+            cache_path.unlink()
+            m_hydrate = MODULE.ProjectMapper(
+                root,
+                full=True,
+                llm_summaries=True,
+                llm_api_key="fake-key",
+                llm_cache_path=cache_path,
+                state_path=state_path,
+            )
+            map_hydrated, _ = m_hydrate.generate_or_update(existing_map=map_renamed)
+            assert len(calls) == 3  # hydrated from existing_map without API calls
+            assert m_hydrate.last_stats["llm_stats"]["cached"] == 2
+
+            # 6. --refresh-llm --paths src/alpha_v2.py regenerates only alpha_v2.py
+            m_refresh = MODULE.ProjectMapper(
+                root,
+                refresh_llm=True,
+                target_paths=["src/alpha_v2.py"],
+                llm_api_key="fake-key",
+                llm_cache_path=cache_path,
+                state_path=state_path,
+            )
+            m_refresh.generate_or_update(existing_map=map_hydrated)
+            assert len(calls) == 4
+            assert m_refresh.last_stats["llm_stats"]["generated"] == 1
+            assert m_refresh.last_stats["llm_stats"]["cached"] == 1
+
+
 if __name__ == "__main__":
     test_real_symbols_and_compact_defaults()
     test_csharp_and_extended_file_types()
     test_profile_and_detect_stack()
     test_llm_enricher_and_hash_cache()
+    test_incremental_structural_diff_and_noop()
+    test_incremental_llm_rename_checkpoint_and_only_missing()
     print("project mapper smoke test: ok")

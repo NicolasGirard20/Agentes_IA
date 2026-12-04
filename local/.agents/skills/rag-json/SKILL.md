@@ -33,5 +33,5 @@ Salida: `` `ruta` — resumen [símbolos] | deps: a.cs, b.cs `` (hasta 5 resulta
 
 ## Reglas breves
 - Consultar en lenguaje natural; luego leer los archivos devueltos y sus `deps:` con `read_file` sin explorar el árbol manualmente.
-- Si se crearon o renombraron archivos y no aparecen, regenerar con `project-mapper-simple --force --llm-summaries` (reindexado incremental automático; usar `--reindex` solo para forzar reconstrucción total).
+- Si se crearon, modificaron o renombraron archivos y no aparecen actualizados, ejecutar `project-mapper-simple` con `--llm-summaries` (actualización incremental automática de estructura y resúmenes; `rag-json` reindexa incrementalmente solo los documentos cambiados, usar `--reindex` solo para reconstrucción total).
 - Opciones avanzadas (`--top-k`, `--rel-cutoff`, `--no-deps`, `--json`, `--reindex`): ver [REFERENCE.md](REFERENCE.md).

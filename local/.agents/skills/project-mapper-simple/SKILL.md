@@ -46,7 +46,7 @@ Si `profile_status` es `missing` o `stale`:
 }
 ```
 
-## Paso 2: Generar mapa completo
+## Paso 2: Generar o actualizar el mapa (incremental por defecto)
 
 ```bash
 python <skill>/scripts/generate_map.py \
@@ -55,11 +55,14 @@ python <skill>/scripts/generate_map.py \
   --llm-summaries
 ```
 
-Auto-detecta `.agents/rules/mapper-profile.json` y cachea resúmenes por `content_hash` (modelo default: `deepseek/deepseek-v3.2`).
+Auto-detecta `.agents/rules/mapper-profile.json`, compara contra el mapa previo y `.mapper_state.json` (solo procesa archivos nuevos/modificados/eliminados) y cachea resúmenes por `(modelo, content_hash)` con checkpoints atómicos (modelo default: `deepseek/deepseek-v3.2`). Si no hubo cambios, no reescribe `project_map.json`.
 
 ### Flags útiles
-- `--force` / `-f`: regenera ignorando caché de 2h (`--max-age-hours`).
-- `--llm-summaries` / `--llm-model <id>` / `--llm-min-lines <N>` / `--llm-all` / `--llm-workers <N>`: enriquecimiento semántico con OpenRouter.
+- `--llm-summaries` / `--llm-model <id>` / `--llm-min-lines <N>` / `--llm-all` / `--llm-workers <N>`: enriquecimiento semántico incremental con OpenRouter (solo archivos nuevos, modificados o sin resumen).
+- `--only-missing-llm`: completa únicamente los resúmenes LLM faltantes sobre un `project_map.json` existente sin re-escanear el repositorio.
+- `--refresh-llm`: regenera resúmenes LLM ignorando caché (combinable con `--paths ruta1,ruta2`).
+- `--full`: reconstruye el mapa estructural desde cero (conserva caché LLM por hash).
+- `--force` / `-f`: ignora `--max-age-hours` manteniendo el modo incremental.
 - `--include-lines`: agrega líneas exactas en símbolos.
 - `--exclude "<patron>"`: exclusiones glob adicionales (repetible).
 - `--profile "<ruta>"`: usa un perfil alternativo al default.

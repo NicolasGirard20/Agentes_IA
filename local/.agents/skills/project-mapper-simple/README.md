@@ -9,26 +9,36 @@ project-mapper-simple/
 ├── SKILL.md                 # Definición de la skill e instrucciones para agentes
 ├── README.md                # Documentación de uso general
 ├── scripts/
-│   └── generate_map.py      # Generador del mapa JSON (Python estándar, sin dependencias)
+│   ├── generate_map.py      # Generador incremental del mapa JSON (stdlib puro)
+│   ├── llm_enricher.py      # Enriquecimiento semántico incremental vía OpenRouter
+│   ├── profile.py           # Detector de stack y perfil declarativo
+│   └── extractors/          # Extractores modulares por lenguaje
 ├── resources/
 │   └── project_map.json     # Salida generada por el script
 └── tests/
-    └── test_generate_map.py # Pruebas unitarias básicas
+    └── test_generate_map.py # Pruebas unitarias
 ```
 
 ## 🚀 Uso Rápido
 
 ```bash
-# Generar el JSON
-python local/.agents/skills/project-mapper-simple/scripts/generate_map.py \
-  --project . \
-  --output local/.agents/skills/project-mapper-simple/resources/project_map.json
-
-# Forzar regeneración
+# Generar o actualizar incrementalmente el JSON (con resúmenes DeepSeek)
 python local/.agents/skills/project-mapper-simple/scripts/generate_map.py \
   --project . \
   --output local/.agents/skills/project-mapper-simple/resources/project_map.json \
-  --force
+  --llm-summaries
+
+# Completar únicamente resúmenes LLM faltantes sobre el mapa existente
+python local/.agents/skills/project-mapper-simple/scripts/generate_map.py \
+  --project . \
+  --output local/.agents/skills/project-mapper-simple/resources/project_map.json \
+  --only-missing-llm
+
+# Reconstruir estructura desde cero (reutilizando caché LLM por hash)
+python local/.agents/skills/project-mapper-simple/scripts/generate_map.py \
+  --project . \
+  --output local/.agents/skills/project-mapper-simple/resources/project_map.json \
+  --full --llm-summaries
 ```
 
 ## ⚠️ Advertencia de Consumo de Tokens (Proyectos Grandes)
