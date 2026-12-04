@@ -264,7 +264,7 @@ def test_llm_enricher_and_hash_cache() -> None:
                 llm_cache_path=cache_path,
             ).generate_map()
             assert mock_post.call_count == 1
-            assert pm1["metadata"]["llm_enrichment"]["model"] == "deepseek/deepseek-flash-latest"
+            assert pm1["metadata"]["llm_enrichment"]["model"] == "deepseek/deepseek-v3.2"
             assert pm1["metadata"]["llm_enrichment"]["generated"] == 1
             billing = pm1["files"][0]
             assert billing["summary"] == "Calcula facturación escalonada de pedidos."

@@ -45,9 +45,9 @@ Follow `.agents\rules\DESIGN.md` if present. Choose the most effective discovery
      - **Writable files:** exact paths to create/modify (disjoint between parallel tasks).
      - **Read-only files:** relevant context paths.
      - **Commit:** concise conventional commit message (e.g. `feat(auth): add login`).
-     - **Checks & Acceptance:** task-scoped commands and criteria.
-   - **Final Checks:** integration and test commands after all tasks finish.
-   - **UI Verification:** `none` if no browser UI impact; otherwise target URL/route, start command (if non-standard), and flows/assertions for `verifier` (`playwright-cli`).
+     - **Checks & Acceptance:** task-scoped commands and criteria. Keep parallel task checks isolated to the modified files/modules (e.g., targeted lint or single-file unit tests); reserve repo-wide typechecks, full builds (`tsc`, `vite build`, `npm run build`), and full test suites for **Final Checks** so concurrent workers on the same working tree do not collide.
+   - **Final Checks:** integration, build, and test commands after all tasks finish.
+   - **UI Verification:** `none` by default for backend/CLI/config/types/test changes, internal refactors without visual impact, minor static copy/CSS tweaks verifiable by build, or UI flows already covered by tests in `Final Checks`. Only specify browser verification for new routes, critical interactive user flows, or dynamic state changes — providing target URL/route, start command (if non-standard), and 1-3 concrete flows/assertions for `verifier` (`playwright-cli`).
 5. **Incremental Re-planning (after execution or `verifier` failure):**
    - Treat already-completed tasks and modified files on disk as the current baseline; plan only the minimal delta tasks needed to fix reported errors.
 

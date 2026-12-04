@@ -55,7 +55,7 @@ python <skill>/scripts/generate_map.py \
   --llm-summaries
 ```
 
-Auto-detecta `.agents/rules/mapper-profile.json` y cachea resúmenes por `content_hash` (modelo default: `deepseek/deepseek-flash-latest`).
+Auto-detecta `.agents/rules/mapper-profile.json` y cachea resúmenes por `content_hash` (modelo default: `deepseek/deepseek-v3.2`).
 
 ### Flags útiles
 - `--force` / `-f`: regenera ignorando caché de 2h (`--max-age-hours`).

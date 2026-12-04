@@ -1,6 +1,6 @@
 """Optional LLM semantic enricher with content-hash caching (pure Python stdlib).
 
-Calls OpenRouter chat completions (default: deepseek/deepseek-flash-latest) to
+Calls OpenRouter chat completions (default: deepseek/deepseek-v3.2) to
 generate domain-level summaries, business context, and keywords for source files
 while caching results by (model, path, content_hash).
 """
@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-DEFAULT_LLM_MODEL = "deepseek/deepseek-flash-latest"
+DEFAULT_LLM_MODEL = "deepseek/deepseek-v3.2"
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_TIMEOUT = 45.0
 OPENROUTER_MAX_RETRIES = 3

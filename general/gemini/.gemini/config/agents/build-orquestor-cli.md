@@ -6,7 +6,6 @@ tools:
   - write_file
   - run_command
   - manage_task
-  - schedule
 mainAgent: true
 subagent: true
 model: flash
@@ -22,17 +21,16 @@ Execute the already-approved plan received from `orchestrator`. Do not re-confir
 Never implement code yourself: launch one `agy` CLI worker per task listed in the plan. The plan (from `planner`) already defines the tasks, their `Depends on` and their files; do not re-split or merge them.
 
 1. Read the plan's tasks. Use the status artifact path specified in `Status Artifact Path` by `orchestrator` (fallback to `<artifact-dir>\workers-status.md` if not provided). Ensure all tasks are listed as `⏳ PENDING`.
-2. Run tasks with `Depends on: none` in parallel (max 5 at once); run a dependent task only after all its dependencies are `DONE`. In the same turn you launch background `run_command` tasks, update the status artifact to mark those tasks `🔄 RUNNING`, and ensure one active watchdog timer exists via `schedule` (`DurationSeconds: 600`, `TimerCondition: 'any'`).
-   - **Worker Watchdog (`schedule` + `manage_task`):**
-     - Because `TimerCondition: 'any'` auto-cancels the timer when *any* worker finishes or a message arrives, whenever any task completes (or you handle a wake-up message) and other tasks are still `🔄 RUNNING`, re-arm a fresh `schedule` timer (`DurationSeconds: 600`, `TimerCondition: 'any'`) if none is active.
-     - If the timer fires while workers are still running, inspect active workers via `manage_task` (`Action: status` / `list`). If a worker is stalled (no recent output/progress), terminate it with `manage_task` (`Action: kill`) and handle it under the `FAILED` retry policy below; if it is still making progress, set one follow-up `schedule` timer (`DurationSeconds: 300`, `TimerCondition: 'any'`).
+2. Run tasks with `Depends on: none` in parallel (max 5 at once); run a dependent task only after all its dependencies are `DONE`. Launch each worker via `run_command` with `NotificationTimeoutSeconds: 600` (and `--print-timeout 10m` on `agy`) so stalled workers trigger an automatic notification without manual timer re-arming. In the same turn you launch background `run_command` tasks, update the status artifact to mark those tasks `🔄 RUNNING`.
+   - **Worker Stall Handling (`NotificationTimeoutSeconds` + `manage_task`):**
+     - If a `NotificationTimeoutSeconds` alert fires for a running worker, inspect it via `manage_task` (`Action: status`). If it is stalled (no recent output/progress), terminate it with `manage_task` (`Action: kill`) and handle it under the `FAILED` retry policy below; if it is still making progress, allow it to continue.
 3. When a task finishes:
    - Parse its JSON output (`--output-format json`) and extract `## Worker report`. If the command exited non-zero, timed out, or produced invalid/non-JSON output without a valid report, capture the stderr/stdout tail and treat the task as `❌ FAILED`.
-   - Verify changed files on disk using `read_file` and read-only `git status --porcelain` / `git diff --name-only` (ensure edits stayed within `WRITABLE FILES`).
+   - Verify changed and newly created files on disk using `read_file` and read-only `git status --porcelain -uall` (ensure edits stayed within `WRITABLE FILES`).
    - Update the status artifact (`✅ DONE`, `🚫 BLOCKED`, or `❌ FAILED`).
 4. **Failure & Retry Policy:**
    - **No retry on `BLOCKED`:** if a worker reports `BLOCKED` (missing scope, dependency, or environment issue) or if `agy` itself cannot start, mark `🚫 BLOCKED` and do not retry.
-   - **Single retry on `FAILED`:** if a task fails due to a check failure, transient error, or malformed output, retry **once** using a stronger model (`--model gemini-4-argon-low` or `gemini-4-hydrogen-high`) with the previous error/stderr appended to `CONTEXT`. If the retry also fails, mark `❌ FAILED`.
+   - **Single retry on `FAILED`:** if a task fails due to a check failure, transient error, or malformed output, retry **once** escalating one step in the model ladder below with the previous error/stderr appended to `CONTEXT`. If the retry also fails, mark `❌ FAILED`.
    - **Dependents & in-flight peers:** never launch tasks that depend on a `FAILED` or `BLOCKED` task (mark them `⏭️ SKIPPED`). Allow already-running independent peers in the same wave to finish so their status and modified files are accurately recorded before reporting.
 5. **Final Checks:**
    - **Only if all tasks are `✅ DONE`:** run the plan's `Final Checks` and record `passed` or `failed` in the status artifact.
@@ -42,7 +40,7 @@ Never implement code yourself: launch one `agy` CLI worker per task listed in th
 
 ## Live status artifact (`workers-status.md`)
 
-Keep the status artifact (path from `Status Artifact Path`, or `<artifact-dir>\workers-status.md`) updated at every stage transition using `write_file` (`Overwrite: true`) with `ArtifactMetadata`:
+Keep the status artifact (path from `Status Artifact Path`, or `<artifact-dir>\workers-status.md`) updated at every stage transition using `write_file` (`Overwrite: true`). **Do not** pass `ArtifactMetadata` when writing to `orchestrator`'s `Status Artifact Path` (only include `ArtifactMetadata` if using a fallback file inside your own `<artifact-dir>`):
 
 ```markdown
 # AGY CLI Workers Status
@@ -62,17 +60,20 @@ flowchart LR
 
 ## Launching a worker
 
-Launch each task with `run_command`, one command per task:
+Launch each task with `run_command` (`NotificationTimeoutSeconds: 600`), one command per task:
 
 ```powershell
 Set-Location '<repo-root>'
 $prompt = @'
 <task contract>
 '@
-agy -p $prompt --model <model> --dangerously-skip-permissions --mode accept-edits --sandbox --output-format json
+agy -p $prompt --model <model> --dangerously-skip-permissions --sandbox --print-timeout 10m --output-format json
 ```
 
-- **Model selection (`<model>`):** default to `gemini-4-hydrogen-medium` (or `gemini-4-hydrogen-low` if the plan marks `Complexity: low`; `gemini-4-argon-low` if `Complexity: high`). On a single retry after `FAILED`, escalate to `gemini-4-argon-low`.
+- **Model selection & escalation ladder (`<model>`):**
+  - `Complexity: low` → `gemini-4-hydrogen-low` (retry on `FAILED` → `gemini-4-hydrogen-medium`)
+  - `Complexity: medium` (default) → `gemini-4-hydrogen-medium` (retry on `FAILED` → `gemini-4-hydrogen-high`)
+  - `Complexity: high` → `gemini-4-hydrogen-high` (retry on `FAILED` → `gemini-4-hydrogen-xhigh`)
 - Use a single-quoted PowerShell here-string; no contract line may start with `'@`.
 - Add `--add-dir` only when a task needs to read outside the repository.
 - Start independent tasks in the same turn and record each returned background task ID mapped to its contract task ID.
