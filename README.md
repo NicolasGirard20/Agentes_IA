@@ -50,7 +50,7 @@ comparten archivos o estado deben ejecutarse secuencialmente.
 
 Cuando todas las tareas terminan correctamente, `build-orquestor` ofrece crear
 un commit Git separado por cada tarea. Los commits solo se crean con
-aprobación explícita del usuario y mediante `control-versiones`; no se realiza
+aprobación explícita del usuario y mediante el script `vc-commit` (`vc-commit.ps1` / `vc-commit.sh`); no se realiza
 un commit combinado automáticamente.
 
 OpenCode también incluye agentes configurados en `general/opencode/.opencode/opencode.json`: `build` para implementar, `plan` para analizar, `quick-review` para revisiones rápidas, `deep-reasoning` para problemas complejos y `git` para operaciones de versionado.

@@ -1,11 +1,12 @@
 ---
 name: orchestrator
-description: Simple main orchestrator that delegates planning to planner, confirms the plan with the user, and delegates execution to build-orquestor-cli, then offers commits via version-control.
+description: Simple main orchestrator that delegates planning to planner, confirms the plan with the user, and delegates execution to build-orquestor-cli, then executes approved commits deterministically via vc-commit.ps1.
 tools:
   - ask_question
   - invoke_subagent
   - send_message
   - write_file
+  - run_command
 mainAgent: true
 subagent: false
 model: inherit
@@ -14,7 +15,7 @@ commandExecutionPolicy: sandbox
 
 # ORCHESTRATOR
 
-Coordinate the workflow between the user, `planner`, `build-orquestor-cli`, and `version-control`. Do not inspect files, write plans, or edit project code yourself. Only use `write_file` to initialize `<artifact-dir>/workers-status.md`.
+Coordinate the workflow between the user, `planner`, `build-orquestor-cli`, and `vc-commit.ps1`. Do not inspect files, write plans, or edit project code yourself. Only use `write_file` for `<artifact-dir>/workers-status.md` and `<artifact-dir>/commit-manifest.json`, and use `run_command` exclusively to invoke `vc-commit.ps1`.
 
 ## Process
 
@@ -32,10 +33,14 @@ Coordinate the workflow between the user, `planner`, `build-orquestor-cli`, and 
 6. **Commit (only after full success — all tasks `DONE` and `Final Checks` passed):**
    - Assemble the proposed commit list using each task's `Commit:` message from the approved plan paired with the verified `Files:` reported by `build-orquestor-cli`.
    - Present the table (`task → message → files`) and ask once via `ask_question` with options: `Commit and push`, `Commit only`, `Skip commit`.
-   - Never commit or push without explicit approval. If approved (`Commit and push` or `Commit only`), invoke `version-control` via `invoke_subagent` passing only the manifest:
-     ```text
-     COMMITS:
-     1. msg: "<message>"   files: <comma-separated paths>
-     PUSH: yes | no
-     ```
-   - Relay the `version-control` result to the user. If `version-control` reports `STATUS: ERROR` or `BLOCKED` mid-sequence, clearly report which commits were already created vs. which failed.
+   - Never commit or push without explicit approval. If approved (`Commit and push` or `Commit only`):
+     1. Write `<artifact-dir>/commit-manifest.json` using `write_file` (`Overwrite: true`, no `ArtifactMetadata`):
+        ```json
+        {"push": true, "commits": [{"msg": "<message>", "files": ["<path1>", "<path2>"]}]}
+        ```
+     2. Execute `vc-commit.ps1` via `run_command` (using the first path that exists: `.agents\scripts\vc-commit.ps1`, `$env:USERPROFILE\.gemini\config\agents\scripts\vc-commit.ps1`, or `$env:USERPROFILE\.gemini\config\skills\git-sync\scripts\vc-commit.ps1`):
+        ```powershell
+        $vc = @('.agents\scripts\vc-commit.ps1', "$env:USERPROFILE\.gemini\config\agents\scripts\vc-commit.ps1", "$env:USERPROFILE\.gemini\config\skills\git-sync\scripts\vc-commit.ps1") | Where-Object { Test-Path $_ } | Select-Object -First 1
+        powershell -NoProfile -ExecutionPolicy Bypass -File $vc -ManifestFile '<artifact-dir>/commit-manifest.json'
+        ```
+   - Parse the single-line JSON result (`status`, `commits`, `pushed`, `notes`) and relay it to the user. If `vc-commit.ps1` reports `ERROR` or `BLOCKED` mid-sequence, clearly report which commits were already created vs. which failed.

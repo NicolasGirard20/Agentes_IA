@@ -49,7 +49,7 @@ flowchart TD
     UI_DEC -->|"No (none)"| COMMIT_ASK
     UI_DEC -->|"Sí"| ORDER_ASK{"Elección interactiva del usuario\n¿Qué invocar primero?"}
     ORDER_ASK -->|"Verifier primero (Recomendado)"| VER
-    ORDER_ASK -->|"Control-versiones primero"| COMMIT_ASK
+    ORDER_ASK -->|"Saltear verificación y commitear"| COMMIT_ASK
     ORDER_ASK -->|"Finalizar sin verificar ni commitear"| END_OK(["Fin sin commit"])
 
     %% Verificación en navegador: verifier
@@ -70,10 +70,10 @@ flowchart TD
     VER_FAIL_ASK -->|"Ignore and continue to commit\n(si faltan commits)"| COMMIT_ASK
     VER_FAIL_ASK -->|"Stop here"| END_STOP
 
-    %% Commit y push: version-control
+    %% Commit y push: script vc-commit
     COMMIT_ASK{"7. ¿Usuario aprueba commit?\n(Commit and push / Commit only / Skip)\nSolo tareas no commiteadas"}
     COMMIT_ASK -->|"Skip commit"| END_OK
-    COMMIT_ASK -->|"Aprobado"| VC["version-control (flash_lite, eager)\nValida rutas sensibles e índice limpio (git diff --cached)"]
+    COMMIT_ASK -->|"Aprobado"| VC["vc-commit.ps1 / vc-commit.sh\nLee commit-manifest.json; valida rutas sensibles e índice limpio"]
     VC --> VC_GATE{"¿Pre-checks OK?"}
     VC_GATE -->|"No"| VC_BLOCK(["STATUS: BLOCKED / ERROR"])
     VC_GATE -->|"Sí"| VC_EXEC["git add -- files + git commit por tarea\n(+ git push o git push -u origin HEAD si PUSH: yes)"]
@@ -93,11 +93,11 @@ flowchart TD
 
 ## Lectura fiel del flujo
 
-- **`orchestrator`** es el único coordinador principal (`mainAgent: true`, `subagent: false`): no inspecciona código, no escribe planes ni edita archivos del proyecto (solo inicializa `<artifact-dir>/workers-status.md`). Coordina a `planner`, `build-orquestor-cli`, `verifier` y `version-control`, y vigila demoras sin respuesta mediante un watchdog (`schedule` de `300s`/`780s` + `manage_subagents`). Cuando `build-orquestor-cli` finaliza todas las tareas con éxito y `UI Verification != none`, pregunta al usuario de forma interactiva si prefiere ejecutar primero `verifier` o `control-versiones` (`version-control`), y lleva control de `committedTasks` para que un eventual re-plan posterior de `verifier` solo commitee los cambios delta nuevos.
+- **`orchestrator`** es el único coordinador principal (`mainAgent: true`, `subagent: false`): no inspecciona código, no escribe planes ni edita archivos del proyecto (solo escribe `<artifact-dir>/workers-status.md` y `<artifact-dir>/commit-manifest.json`, y usa `run_command` exclusivamente para `vc-commit`). Coordina a `planner`, `build-orquestor-cli` y `verifier`, vigila demoras sin respuesta mediante un watchdog (`schedule` de `300s`/`780s` + `manage_subagents`), y lleva control de `committedTasks` para que un eventual re-plan posterior de `verifier` solo commitee los cambios delta nuevos.
 - **`planner`** descubre archivos eligiendo entre búsqueda semántica con `rag-json` (generando el mapa con `project-mapper-simple` solo si `rag-json` reporta `MAP_NOT_FOUND`, sin leer nunca `project_map.json`) y búsqueda directa acotada (`rg` / `Select-String` / `Get-ChildItem` + `read_file`), sin usar `project-mapper-simple` como fallback independiente. Divide el plan en tareas con `Writable files` disjuntos, `Depends on`, `Complexity`, `Commit` y `UI Verification`. Ante fallos de build o de `verifier`, hace **re-planificación incremental** sobre los archivos ya modificados (respetando las tareas ya commiteadas).
 - **`build-orquestor-cli`** (`model: flash`) nunca edita código directamente: lanza hasta 5 workers `agy` CLI en paralelo (`--sandbox`, `--output-format json`) para tareas independientes, vigila progreso re-armando `schedule` (`600s`) + `manage_task` mientras queden workers corriendo, reintenta una vez en `FAILED` con un modelo superior y solo ejecuta `Final Checks` si todas las tareas terminan `✅ DONE`.
 - **`verifier`** valida flujos web/UI en vivo con `playwright-cli` (`playwright-cli.cmd` en PowerShell de Windows, sesión `-s=verify`), revisando `snapshot`, `console` y `requests`, guardando capturas en `<artifact-dir>` y cerrando siempre sesión y servidor al finalizar. Es de solo lectura sobre el código del repositorio y distingue `FAILED` (re-planificable en `planner` con tope de 1 ciclo por defecto) de `BLOCKED` (problema de entorno/servidor que resuelve el usuario).
-- **`version-control`** (`control-versiones.md`, `model: flash_lite`, `commandExecutionPolicy: eager`) solo actúa tras aprobación explícita del usuario y recibe un manifiesto `COMMITS` + `PUSH`. Bloquea si detecta archivos sensibles o cambios ya en staging (`git diff --cached --name-only`). Soporta PowerShell y Bash para los commits y, cuando `PUSH: yes`, valida que no haya `detached HEAD`, detecta si existe upstream (`@{u}`) y ejecuta `git push` o `git push -u origin HEAD` (respaldado por `permissions.allow: ["command(git push)"]` y manteniendo `--force` / `-f` bloqueados en `permissions.deny` dentro de `settings.json`).
+- **`vc-commit`** (`agents/scripts/vc-commit.ps1` y `agents_linux/scripts/vc-commit.sh`, reemplaza al agente `control-versiones.md`) solo se ejecuta tras aprobación explícita del usuario recibiendo `<artifact-dir>/commit-manifest.json`. Bloquea si detecta archivos sensibles o cambios ya en staging (`git diff --cached --name-only`). Ejecuta `git add -- <files>` + `git commit -F <tmp>` por cada entrada y, cuando `push: true`, valida que no haya `detached HEAD`, detecta si existe upstream (`@{u}`) y ejecuta `git push` o `git push -u origin HEAD` (respaldado por `permissions.allow: ["command(git push)"]` y manteniendo `--force` / `-f` bloqueados en `permissions.deny` dentro de `settings.json`).
 - **`test`** es un agente independiente (no forma parte del pipeline de `orchestrator`) especializado en diseñar, configurar y ejecutar suites permanentes en `test/unit-test/`, `test/e2e/` (`playwright@latest`) y `test/results/`, apoyado en `project-mapper-simple`, `rag-json` y el MCP `ui-skills`.
 
 ## Fuentes
@@ -106,6 +106,6 @@ flowchart TD
 - `general/gemini/.gemini/config/agents/planner.md`
 - `general/gemini/.gemini/config/agents/build-orquestor-cli.md`
 - `general/gemini/.gemini/config/agents/verifier.md`
-- `general/gemini/.gemini/config/agents/control-versiones.md`
+- `general/gemini/.gemini/config/agents/scripts/vc-commit.ps1` (y `agents_linux/scripts/vc-commit.sh`)
 - `general/gemini/.gemini/config/agents/test.md`
 - `general/gemini/.gemini/antigravity-cli/settings.json`
