@@ -6,159 +6,885 @@
 <title>Monitor en Tiempo Real — Tokens Reales agy</title>
 <style>
   :root {
-    --bg: #0b0e14;
-    --panel: #131722;
-    --card: #191f2e;
-    --bd: #273045;
-    --tx: #e6ebf5;
-    --mu: #8e9ab3;
+    --bg: #080b11;
+    --bg-grad: radial-gradient(1200px 600px at 15% -10%, rgba(110, 168, 254, 0.08), transparent 60%),
+               radial-gradient(900px 500px at 90% -5%, rgba(192, 132, 252, 0.06), transparent 55%);
+    --panel: #0f141e;
+    --card: #151b28;
+    --card-hover: #1a2233;
+    --sunken: #0b0f18;
+    --bd: #232c40;
+    --bd-soft: rgba(255, 255, 255, 0.06);
+    --tx: #edf2fc;
+    --mu: #8c98b1;
+    --mu-dim: #66738e;
     --ac: #6ea8fe;
+    --ac-soft: rgba(110, 168, 254, 0.14);
     --ok: #4ade80;
+    --ok-soft: rgba(74, 222, 128, 0.12);
     --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, 0.12);
     --bad: #f87171;
+    --bad-soft: rgba(248, 113, 113, 0.12);
     --purp: #c084fc;
+    --purp-soft: rgba(192, 132, 252, 0.12);
     --cyan: #22d3ee;
+    --cyan-soft: rgba(34, 211, 238, 0.12);
+    --radius-sm: 6px;
+    --radius: 10px;
+    --radius-lg: 14px;
+    --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    --header-h: 64px;
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
+
   * { box-sizing: border-box; }
-  body { margin: 0; font: 13.5px/1.45 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--tx); }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font: 13.5px/1.45 var(--font-sans);
+    background: var(--bg);
+    background-image: var(--bg-grad);
+    background-attachment: fixed;
+    color: var(--tx);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
 
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: rgba(255, 255, 255, 0.06);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #cfe0ff;
+  }
+
+  /* Custom slim scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2b3650 transparent;
+  }
+  *::-webkit-scrollbar { width: 7px; height: 7px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: #2b3650; border-radius: 999px; }
+  *::-webkit-scrollbar-thumb:hover { background: #3b4a6c; }
+
+  /* Focus styles */
+  :focus-visible {
+    outline: 2px solid var(--ac);
+    outline-offset: 2px;
+  }
+
+  /* HEADER */
   header.top {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-    padding: 12px 18px; border-bottom: 1px solid var(--bd); background: var(--panel);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 10px 18px;
+    min-height: var(--header-h);
+    border-bottom: 1px solid var(--bd);
+    background: rgba(12, 16, 25, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
-  header.top h1 { margin: 0; font-size: 17px; letter-spacing: -0.01em; }
-  header.top .sub { color: var(--mu); font-size: 12px; flex: 1; min-width: 240px; }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    flex: 1 1 280px;
+  }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, rgba(110, 168, 254, 0.25), rgba(192, 132, 252, 0.2));
+    border: 1px solid rgba(110, 168, 254, 0.35);
+    display: grid;
+    place-items: center;
+    color: var(--ac);
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 13px;
+  }
+  .brand-text { min-width: 0; }
+  header.top h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  header.top .sub {
+    color: var(--mu);
+    font-size: 11.5px;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
-  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; border: 1px solid var(--bd); background: var(--card); }
-  .pill.live { color: var(--ok); border-color: var(--ok); }
-  .pill.paused { color: var(--warn); border-color: var(--warn); }
-  .pill.offline { color: var(--bad); border-color: var(--bad); }
+  .header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .nav-links {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding-left: 8px;
+    border-left: 1px solid var(--bd);
+  }
+  .nav-links a { text-decoration: none; }
 
+  /* STATUS PILL */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    border: 1px solid var(--bd);
+    background: var(--card);
+    white-space: nowrap;
+  }
+  .pill::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+  }
+  .pill.live {
+    color: var(--ok);
+    border-color: rgba(74, 222, 128, 0.45);
+    background: var(--ok-soft);
+  }
+  .pill.live::before {
+    box-shadow: 0 0 8px var(--ok);
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  .pill.paused {
+    color: var(--warn);
+    border-color: rgba(251, 191, 36, 0.45);
+    background: var(--warn-soft);
+  }
+  .pill.offline {
+    color: var(--bad);
+    border-color: rgba(248, 113, 113, 0.45);
+    background: var(--bad-soft);
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.85); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pill.live::before { animation: none; }
+    * { transition: none !important; }
+  }
+
+  /* BUTTONS & INPUTS */
   button, input, textarea, select {
-    background: #10141f; color: var(--tx); border: 1px solid var(--bd);
-    border-radius: 6px; padding: 6px 10px; font: inherit;
+    background: var(--sunken);
+    color: var(--tx);
+    border: 1px solid var(--bd);
+    border-radius: var(--radius-sm);
+    padding: 6px 11px;
+    font: inherit;
+    font-size: 12.5px;
+    transition: border-color .15s, background-color .15s, transform .08s;
   }
-  button { cursor: pointer; background: var(--card); transition: border-color .15s; }
-  button:hover:not(:disabled) { border-color: var(--ac); }
+  button {
+    cursor: pointer;
+    background: var(--card);
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  button:hover:not(:disabled) {
+    border-color: rgba(110, 168, 254, 0.6);
+    background: var(--card-hover);
+  }
+  button:active:not(:disabled) { transform: translateY(1px); }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  button.pri { background: var(--ac); color: #091224; border-color: var(--ac); font-weight: 600; }
-  button.ok { background: var(--ok); color: #052010; border-color: var(--ok); font-weight: 600; }
-
-  .layout {
-    display: grid; grid-template-columns: 340px minmax(420px, 1fr) 390px;
-    gap: 12px; padding: 12px; height: calc(100vh - 58px); min-height: 640px;
+  button.pri {
+    background: var(--ac);
+    color: #071226;
+    border-color: var(--ac);
+    font-weight: 700;
   }
-  @media (max-width: 1200px) { .layout { grid-template-columns: 1fr; height: auto; } }
+  button.pri:hover:not(:disabled) {
+    background: #87b8ff;
+    border-color: #87b8ff;
+  }
+  button.ghost {
+    background: transparent;
+    border-color: var(--bd);
+    color: var(--mu);
+  }
+  button.ghost:hover:not(:disabled) {
+    color: var(--tx);
+    background: var(--card);
+  }
+
+  input[type="search"] {
+    width: 100%;
+    padding: 8px 11px;
+    border-radius: 8px;
+    background: var(--sunken);
+    border-color: var(--bd);
+  }
+  input[type="search"]:focus {
+    border-color: var(--ac);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(110, 168, 254, 0.14);
+  }
+  input[type="search"]::placeholder { color: var(--mu-dim); }
+
+  /* OFFLINE BANNER */
+  .offline-banner {
+    display: none;
+    margin: 12px 14px 0;
+    padding: 12px 15px;
+    border-radius: var(--radius);
+    border: 1px solid rgba(248, 113, 113, 0.5);
+    background: var(--bad-soft);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .offline-banner code {
+    background: #0b0f18;
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: var(--ok);
+    word-break: break-all;
+  }
+
+  /* MOBILE / TABLET TABS */
+  .mobile-tabs {
+    display: none;
+    position: sticky;
+    top: var(--header-h);
+    z-index: 30;
+    padding: 8px 12px;
+    gap: 6px;
+    background: rgba(11, 15, 24, 0.94);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--bd);
+  }
+  .mobile-tab {
+    flex: 1 1 0;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mu);
+    background: var(--panel);
+    border: 1px solid var(--bd);
+    border-radius: 8px;
+  }
+  .mobile-tab.active {
+    color: var(--tx);
+    background: var(--ac-soft);
+    border-color: rgba(110, 168, 254, 0.55);
+  }
+  .tab-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+  }
+
+  /* MAIN LAYOUT */
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(270px, 320px) minmax(0, 1fr) minmax(300px, 380px);
+    gap: 12px;
+    padding: 12px 14px 14px;
+    height: calc(100vh - var(--header-h));
+    min-height: 540px;
+    max-width: 1920px;
+    margin: 0 auto;
+  }
 
   .col {
-    background: var(--panel); border: 1px solid var(--bd); border-radius: 10px;
-    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--panel);
+    border: 1px solid var(--bd);
+    border-radius: var(--radius-lg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
+    box-shadow: var(--shadow);
   }
   .col-h {
-    padding: 10px 12px; border-bottom: 1px solid var(--bd);
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    font-weight: 600; font-size: 13px; background: rgba(255,255,255,0.02);
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--bd);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent);
+    flex-shrink: 0;
+    min-width: 0;
   }
-  .scroll { padding: 12px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 10px; }
-
-  .sec { background: var(--card); border: 1px solid var(--bd); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }
-  .sec h3 { margin: 0; font-size: 12px; color: var(--ac); text-transform: uppercase; letter-spacing: .04em; }
-
-  .offline-banner {
-    display: none; margin: 12px 12px 0; padding: 10px 14px; border-radius: 8px;
-    border: 1px solid var(--bad); background: rgba(248,113,113,.1); font-size: 12.5px;
+  .col-h-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .offline-banner code { background: #0d111a; padding: 2px 6px; border-radius: 4px; color: var(--ok); }
+  .col-h-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .col-num {
+    display: inline-grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    border-radius: 6px;
+    background: var(--ac-soft);
+    color: var(--ac);
+    font-size: 10.5px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    flex-shrink: 0;
+  }
+  .scroll {
+    padding: 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
 
-  .sess-list { display: grid; gap: 6px; }
+  /* SECTIONS */
+  .sec {
+    background: var(--card);
+    border: 1px solid var(--bd);
+    border-radius: var(--radius);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sec h3 {
+    margin: 0;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ac);
+    text-transform: uppercase;
+    letter-spacing: 0.055em;
+  }
+  .sec-desc {
+    font-size: 11.5px;
+    color: var(--mu);
+    line-height: 1.4;
+  }
+
+  /* SESSIONS LIST */
+  .sess-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
   .sess-item {
-    text-align: left; padding: 8px 9px; border-radius: 7px; border: 1px solid var(--bd);
-    background: #121723; display: grid; gap: 4px; width: 100%;
+    position: relative;
+    text-align: left;
+    padding: 10px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--bd);
+    background: var(--sunken);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
   }
-  .sess-item.active { border-color: var(--ac); background: rgba(110,168,254,.12); }
-  .sess-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; color: var(--mu); }
-  .sess-prompt { font-size: 12px; color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sess-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--mu); }
+  .sess-item:hover:not(:disabled) {
+    border-color: rgba(110, 168, 254, 0.45);
+    background: #121826;
+  }
+  .sess-item.active {
+    border-color: var(--ac);
+    background: linear-gradient(90deg, rgba(110, 168, 254, 0.14), rgba(110, 168, 254, 0.05));
+    box-shadow: inset 3px 0 0 var(--ac);
+  }
+  .sess-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--mu);
+  }
+  .sess-prompt {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--tx);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.35;
+    word-break: break-word;
+  }
+  .sess-skills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .sess-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--mu);
+    font-variant-numeric: tabular-nums;
+    padding-top: 2px;
+    border-top: 1px solid var(--bd-soft);
+  }
 
-  .tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: #0f131d; border: 1px solid var(--bd); color: var(--mu); }
-  .tag.ok { color: var(--ok); border-color: rgba(74,222,128,.4); }
-  .tag.ac { color: var(--ac); border-color: rgba(110,168,254,.4); }
+  /* TAGS */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--bd);
+    color: var(--mu);
+    font-family: var(--font-mono);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tag.ok { color: var(--ok); border-color: rgba(74, 222, 128, 0.35); background: var(--ok-soft); }
+  .tag.ac { color: var(--ac); border-color: rgba(110, 168, 254, 0.35); background: var(--ac-soft); }
+  .tag.purp { color: var(--purp); border-color: rgba(192, 132, 252, 0.35); background: var(--purp-soft); }
 
-  .kpi-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .kpi { background: var(--card); border: 1px solid var(--bd); border-radius: 6px; padding: 7px 9px; }
-  .kpi .k { font-size: 10.5px; color: var(--mu); }
-  .kpi .v { font-size: 14px; font-weight: 700; margin-top: 2px; }
-  .kpi .s { font-size: 11px; color: var(--mu); margin-top: 1px; }
+  /* KPI BAR */
+  .kpi-bar {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .kpi {
+    position: relative;
+    background: var(--card);
+    border: 1px solid var(--bd);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .kpi::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 2px;
+    background: var(--kpi-accent, var(--bd));
+    opacity: 0.9;
+  }
+  .kpi .k {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--mu);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kpi .v {
+    font-size: 18px;
+    font-weight: 700;
+    margin-top: 4px;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--font-mono);
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kpi .s {
+    font-size: 11px;
+    color: var(--mu-dim);
+    margin-top: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
-  .chart-box { background: #0d111a; border: 1px solid var(--bd); border-radius: 8px; padding: 10px; }
-  .chart-box svg { width: 100%; height: auto; display: block; }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: var(--mu); margin-top: 6px; }
-  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
-  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  /* CHART */
+  .chart-box {
+    background: var(--sunken);
+    border: 1px solid var(--bd);
+    border-radius: 8px;
+    padding: 10px 10px 8px;
+    overflow: hidden;
+  }
+  .chart-box svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    min-height: 150px;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 11.5px;
+    color: var(--mu);
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--bd-soft);
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+  }
 
-  table.tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-  table.tbl th, table.tbl td { border: 1px solid var(--bd); padding: 5px 6px; text-align: left; vertical-align: top; }
-  table.tbl th { background: #101521; color: var(--mu); position: sticky; top: 0; }
-  table.tbl th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
-  table.tbl th[data-sort]:hover { color: var(--tx); background: #161d2e; }
+  /* GLOBAL STATS SUMMARY */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .stat-mini {
+    background: var(--sunken);
+    border: 1px solid var(--bd-soft);
+    border-radius: 7px;
+    padding: 7px 9px;
+    min-width: 0;
+  }
+  .stat-mini .lbl { font-size: 10px; color: var(--mu); text-transform: uppercase; letter-spacing: 0.04em; }
+  .stat-mini .val { font-size: 13px; font-weight: 700; font-family: var(--font-mono); margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  /* TABLES */
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: auto;
+    border: 1px solid var(--bd);
+    border-radius: 8px;
+    background: var(--sunken);
+    -webkit-overflow-scrolling: touch;
+  }
+  .table-wrap.tall { max-height: 340px; }
+  .table-wrap.med { max-height: 260px; }
+
+  table.tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    min-width: 340px;
+  }
+  table.tbl.steps-tbl { min-width: 540px; }
+  table.tbl th, table.tbl td {
+    border-bottom: 1px solid var(--bd-soft);
+    padding: 7px 9px;
+    text-align: left;
+    vertical-align: top;
+  }
+  table.tbl tr:last-child td { border-bottom: none; }
+  table.tbl tbody tr:hover { background: rgba(110, 168, 254, 0.06); }
+  table.tbl th {
+    background: #101622;
+    color: var(--mu);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    border-bottom: 1px solid var(--bd);
+    white-space: nowrap;
+  }
+  table.tbl th[data-sort] {
+    cursor: pointer;
+    user-select: none;
+  }
+  table.tbl th[data-sort]:hover {
+    color: var(--tx);
+    background: #161f30;
+  }
   table.tbl th.sort-active { color: var(--ac); }
-  .num { text-align: right !important; font-variant-numeric: tabular-nums; }
-
-  pre.out {
-    margin: 0; white-space: pre-wrap; font: 11.5px/1.45 ui-monospace, monospace;
-    background: #0d111a; border: 1px solid var(--bd); border-radius: 6px; padding: 8px;
-    color: #c7d2e8; max-height: 260px; overflow-y: auto;
+  .num {
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--font-mono);
+    white-space: nowrap;
   }
-  label.chk { display: flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; }
+  .cell-clip {
+    max-width: 240px;
+    word-break: break-word;
+    line-height: 1.38;
+  }
+  .empty-row {
+    color: var(--mu);
+    text-align: center !important;
+    padding: 16px 10px !important;
+    font-style: italic;
+  }
+
+  /* =========================================================
+     RESPONSIVE BREAKPOINTS
+     ========================================================= */
+
+  /* Compact desktop / large laptop */
+  @media (max-width: 1460px) {
+    .kpi-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .layout {
+      grid-template-columns: 270px minmax(0, 1fr) 320px;
+    }
+  }
+
+  /* Tablet / medium desktop: 2 columns (Sessions left, Detail/Global stacked) */
+  @media (max-width: 1200px) and (min-width: 961px) {
+    .layout {
+      grid-template-columns: 280px minmax(0, 1fr);
+      height: auto;
+      min-height: calc(100vh - var(--header-h));
+      align-items: start;
+    }
+    .col-sessions {
+      position: sticky;
+      top: calc(var(--header-h) + 12px);
+      max-height: calc(100vh - var(--header-h) - 24px);
+    }
+    .col-global {
+      grid-column: 1 / -1;
+    }
+    .col-global .scroll {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .col-global .sec-wide {
+      grid-column: 1 / -1;
+    }
+    .kpi-bar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  }
+
+  /* Mobile & small tablet: tabbed single-panel view */
+  @media (max-width: 960px) {
+    :root { --header-h: 58px; }
+    header.top {
+      padding: 10px 12px;
+      gap: 8px;
+    }
+    header.top .sub { display: none; }
+    header.top h1 { font-size: 14.5px; }
+    .brand-mark { width: 30px; height: 30px; font-size: 12px; }
+    .nav-links {
+      border-left: none;
+      padding-left: 0;
+    }
+    .header-actions {
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    .mobile-tabs { display: flex; }
+
+    .layout {
+      display: block;
+      height: auto;
+      min-height: 0;
+      padding: 10px 12px 24px;
+    }
+    .col {
+      display: none;
+      border-radius: var(--radius);
+      max-height: none;
+      overflow: visible;
+    }
+    .layout[data-active-tab="sessions"] .col-sessions,
+    .layout[data-active-tab="detail"] .col-detail,
+    .layout[data-active-tab="global"] .col-global {
+      display: flex;
+    }
+    .scroll {
+      overflow-y: visible;
+      padding: 11px;
+    }
+    .kpi-bar {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .kpi:last-child {
+      grid-column: 1 / -1;
+    }
+    .kpi .v { font-size: 16px; }
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  /* Small phones */
+  @media (max-width: 480px) {
+    .btn-label { display: none; }
+    .header-actions button { padding: 6px 9px; font-size: 12px; }
+    .nav-links button .nav-arrow { display: none; }
+    .mobile-tab { padding: 7px 6px; font-size: 11.5px; }
+    .tab-badge { display: none; }
+    .sec { padding: 10px; }
+    .col-h { padding: 10px 11px; }
+    .kpi .v { font-size: 15px; }
+  }
 </style>
 </head>
 <body>
-<header class="top">
-  <h1>Monitor en Tiempo Real — Tokens Reales <code>agy</code></h1>
-  <div class="sub">Lectura directa de <code>transcript.jsonl</code> (0 tokens al monitorear) + consultas opcionales con <code>gemini-4-hydrogen-low</code>.</div>
-  <span id="statusPill" class="pill live">LIVE 2s</span>
-  <button id="btnToggleLive" type="button">⏸ Pausar</button>
-  <button id="btnRefresh" type="button" class="pri">↻ Actualizar</button>
-  <a href="eficiencia.html" style="text-decoration:none;"><button type="button">Eficiencia →</button></a>
-  <a href="index.html" style="text-decoration:none;"><button type="button">Protocolo →</button></a>
+<header class="top" id="appHeader">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">ag</div>
+    <div class="brand-text">
+      <h1>Monitor de Tokens — <code>agy</code></h1>
+      <div class="sub">Lectura directa de <code>transcript.jsonl</code> (0 tokens al monitorear) · Tiempo real local</div>
+    </div>
+  </div>
+  <div class="header-actions">
+    <div class="btn-group">
+      <span id="statusPill" class="pill live">LIVE 2s</span>
+      <button id="btnToggleLive" type="button" title="Pausar o reanudar lectura en vivo">⏸ <span class="btn-label">Pausar</span></button>
+      <button id="btnRefresh" type="button" class="pri" title="Actualizar ahora">↻ <span class="btn-label">Actualizar</span></button>
+    </div>
+    <nav class="nav-links" aria-label="Navegación">
+      <a href="eficiencia.html"><button type="button" class="ghost">Eficiencia <span class="nav-arrow">→</span></button></a>
+      <a href="index.html"><button type="button" class="ghost">Protocolo <span class="nav-arrow">→</span></button></a>
+    </nav>
+  </div>
 </header>
 
 <div id="offlineBanner" class="offline-banner">
-  <strong>Servidor local no detectado.</strong> Para leer en tiempo real tus sesiones de <code>agy</code> y ejecutar consultas con <code>gemini-4-hydrogen-low</code>, inicia el servidor en la raíz del repo:
+  <strong>Servidor local no detectado.</strong> Para leer en tiempo real tus sesiones de <code>agy</code>, inicia el servidor en la raíz del repo:
   <div style="margin-top:6px;"><code>node simulador/agy-tokens-server.js</code> y abre <code>http://127.0.0.1:3737/agy-tokens.html</code></div>
 </div>
 
-<div class="layout">
+<nav class="mobile-tabs" role="tablist" aria-label="Secciones del monitor">
+  <button type="button" role="tab" class="mobile-tab" data-tab="sessions" aria-selected="false">
+    Sesiones <span id="tabSessBadge" class="tab-badge">0</span>
+  </button>
+  <button type="button" role="tab" class="mobile-tab active" data-tab="detail" aria-selected="true">
+    Detalle
+  </button>
+  <button type="button" role="tab" class="mobile-tab" data-tab="global" aria-selected="false">
+    Tools & Global
+  </button>
+</nav>
+
+<main class="layout" id="mainLayout" data-active-tab="detail">
   <!-- IZQUIERDA: SESIONES REALES -->
-  <section class="col">
+  <section class="col col-sessions" aria-label="Sesiones">
     <div class="col-h">
-      <span>1. Sesiones reales (<span id="sessCount">0</span>)</span>
-      <span id="lastPoll" style="font-size:11px;color:var(--mu);font-weight:400;">-</span>
+      <span class="col-h-title">
+        <span class="col-num">1</span>
+        Sesiones (<span id="sessCount">0</span>/<span id="sessTotalAvailable">0</span>)
+      </span>
+      <span class="col-h-controls">
+        <select id="selLimit" title="Cantidad de sesiones a cargar" style="padding:3px 6px;font-size:11px;">
+          <option value="40">40</option>
+          <option value="100">100</option>
+          <option value="200" selected>200</option>
+          <option value="all">Todas</option>
+        </select>
+        <span id="lastPoll" style="font-size:11px;color:var(--mu);font-weight:400;font-family:var(--font-mono);">-</span>
+      </span>
     </div>
     <div class="scroll">
-      <input id="txtFilter" type="search" placeholder="Filtrar por prompt, modelo o ID...">
+      <input id="txtFilter" type="search" placeholder="Filtrar por prompt, skill, modelo o ID..." aria-label="Filtrar sesiones">
       <div id="sessList" class="sess-list"></div>
     </div>
   </section>
 
   <!-- CENTRO: DETALLE EN TIEMPO REAL -->
-  <section class="col">
+  <section class="col col-detail" aria-label="Detalle de sesión">
     <div class="col-h">
-      <span id="detailTitle">2. Detalle de Sesión</span>
+      <span class="col-h-title">
+        <span class="col-num">2</span>
+        <span id="detailTitle">Detalle de Sesión</span>
+      </span>
       <span id="detailModels" class="tag ac">-</span>
     </div>
     <div class="scroll">
       <div class="kpi-bar">
-        <div class="kpi"><div class="k">Input Tokens</div><div id="kIn" class="v">-</div><div id="kInSub" class="s">Contexto + historial</div></div>
-        <div class="kpi"><div class="k">Cache Read</div><div id="kCache" class="v" style="color:var(--cyan)">-</div><div class="s">Reutilizado</div></div>
-        <div class="kpi"><div class="k">Output Tokens</div><div id="kOut" class="v" style="color:var(--ok)">-</div><div class="s">Generado</div></div>
-        <div class="kpi"><div class="k">Total (In + Out)</div><div id="kTot" class="v" style="color:var(--ac)">-</div><div id="kSteps" class="s">-</div></div>
+        <div class="kpi" style="--kpi-accent:var(--ac)"><div class="k">Input Tokens</div><div id="kIn" class="v">-</div><div id="kInSub" class="s">Contexto + historial</div></div>
+        <div class="kpi" style="--kpi-accent:var(--cyan)"><div class="k">Cache Read</div><div id="kCache" class="v" style="color:var(--cyan)">-</div><div class="s">Reutilizado</div></div>
+        <div class="kpi" style="--kpi-accent:var(--ok)"><div class="k">Output Tokens</div><div id="kOut" class="v" style="color:var(--ok)">-</div><div class="s">Generado</div></div>
+        <div class="kpi" style="--kpi-accent:var(--ac)"><div class="k">Total (In + Out)</div><div id="kTot" class="v" style="color:var(--ac)">-</div><div id="kSteps" class="s">-</div></div>
+        <div class="kpi" style="--kpi-accent:var(--purp)"><div class="k">Total c/ Caché</div><div id="kTotCache" class="v" style="color:var(--purp)">-</div><div class="s">In + Cache + Out</div></div>
       </div>
 
       <div class="sec">
-        <h3>Consumo por Paso LLM (Tiempo Real)</h3>
+        <div class="sec-head">
+          <h3>Consumo por Paso LLM (Tiempo Real)</h3>
+        </div>
         <div class="chart-box">
-          <svg id="stepChart" viewBox="0 0 640 200"></svg>
+          <svg id="stepChart" viewBox="0 0 640 200" preserveAspectRatio="xMidYMid meet"></svg>
           <div class="legend">
             <span class="legend-item"><span class="swatch" style="background:var(--ac)"></span>Input</span>
             <span class="legend-item"><span class="swatch" style="background:var(--cyan)"></span>Cache Read</span>
@@ -168,26 +894,32 @@
       </div>
 
       <div class="sec">
-        <h3>Skills usadas y consumo</h3>
-        <div style="font-size:11px;color:var(--mu);">Pasos donde se leyó o ejecutó cada skill + estimación de tokens inyectados por <code>SKILL.md</code> / scripts (<code>~chars/4</code>).</div>
-        <table class="tbl" data-table="skills">
-          <thead>
-            <tr>
-              <th data-sort="name">Skill</th>
-              <th class="num" data-sort="calls">Llamadas</th>
-              <th class="num" data-sort="stepsCount">Pasos</th>
-              <th class="num" data-sort="stepTokens">Tokens Pasos (In+Out)</th>
-              <th class="num" data-sort="injectedTokensEst">~Inyectado</th>
-            </tr>
-          </thead>
-          <tbody id="skillsBody"></tbody>
-        </table>
+        <div class="sec-head">
+          <h3>Skills usadas y consumo</h3>
+        </div>
+        <div class="sec-desc">Tokens (In+Out) prorrateados entre las skills de cada paso (evita doble conteo) + estimación de <code>SKILL.md</code> / scripts (<code>~chars/4</code>).</div>
+        <div class="table-wrap">
+          <table class="tbl" data-table="skills">
+            <thead>
+              <tr>
+                <th data-sort="name">Skill</th>
+                <th class="num" data-sort="calls">Llamadas</th>
+                <th class="num" data-sort="stepsCount">Pasos</th>
+                <th class="num" data-sort="allocatedTokens">Tokens (prorrat.)</th>
+                <th class="num" data-sort="injectedTokensEst">~Inyectado</th>
+              </tr>
+            </thead>
+            <tbody id="skillsBody"></tbody>
+          </table>
+        </div>
       </div>
 
       <div class="sec">
-        <h3>Pasos registrados en <code>transcript.jsonl</code></h3>
-        <div style="max-height:320px;overflow:auto;">
-          <table class="tbl" data-table="steps">
+        <div class="sec-head">
+          <h3>Pasos registrados en <code>transcript.jsonl</code></h3>
+        </div>
+        <div class="table-wrap tall">
+          <table class="tbl steps-tbl" data-table="steps">
             <thead>
               <tr>
                 <th data-sort="stepIndex">#</th>
@@ -206,23 +938,28 @@
   </section>
 
   <!-- DERECHA: TOKENS POR TOOLS + RESUMEN GLOBAL -->
-  <section class="col">
+  <section class="col col-global" aria-label="Tools y resumen global">
     <div class="col-h">
-      <span>3. Tools y Resumen Global</span>
-      <span class="tag ac">Sesión + Histórico</span>
+      <span class="col-h-title">
+        <span class="col-num">3</span>
+        Tools y Resumen Global
+      </span>
+      <span class="tag purp">Sesión + Histórico</span>
     </div>
     <div class="scroll">
       <div class="sec">
-        <h3>Tokens consumidos por Tools (Sesión)</h3>
-        <div style="font-size:11px;color:var(--mu);">Suma de tokens en pasos LLM donde se invocó cada tool + estimación de salida devuelta (<code>~chars/4</code>).</div>
-        <div style="max-height:240px;overflow:auto;">
+        <div class="sec-head">
+          <h3>Tokens consumidos por Tools (Sesión)</h3>
+        </div>
+        <div class="sec-desc">Tokens (In+Out) prorrateados entre las tools de cada paso (evita doble conteo) + estimación de salida devuelta (<code>~chars/4</code>).</div>
+        <div class="table-wrap med">
           <table class="tbl" data-table="tools">
             <thead>
               <tr>
                 <th data-sort="name">Tool</th>
                 <th class="num" data-sort="calls">Usos</th>
                 <th class="num" data-sort="stepsCount">Pasos</th>
-                <th class="num" data-sort="stepTokens">Tokens Pasos</th>
+                <th class="num" data-sort="allocatedTokens">Tokens (prorrat.)</th>
                 <th class="num" data-sort="injectedTokensEst">~Salida</th>
               </tr>
             </thead>
@@ -232,38 +969,47 @@
       </div>
 
       <div class="sec">
-        <h3>Skills más usadas (últimas sesiones)</h3>
-        <table class="tbl" data-table="globalSkills">
-          <thead>
-            <tr>
-              <th data-sort="name">Skill</th>
-              <th class="num" data-sort="sessions">Sesiones</th>
-              <th class="num" data-sort="calls">Llamadas</th>
-              <th class="num" data-sort="stepTokens">Tokens Pasos</th>
-            </tr>
-          </thead>
-          <tbody id="globalSkillsBody"></tbody>
-        </table>
+        <div class="sec-head">
+          <h3>Skills más usadas (sesiones cargadas)</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="tbl" data-table="globalSkills">
+            <thead>
+              <tr>
+                <th data-sort="name">Skill</th>
+                <th class="num" data-sort="sessions">Sesiones</th>
+                <th class="num" data-sort="calls">Llamadas</th>
+                <th class="num" data-sort="allocatedTokens">Tokens (prorrat.)</th>
+              </tr>
+            </thead>
+            <tbody id="globalSkillsBody"></tbody>
+          </table>
+        </div>
       </div>
 
-      <div class="sec">
-        <h3>Resumen de Sesiones Recientes</h3>
-        <div id="globalStats" style="font-size:12px;color:var(--mu);">Cargando...</div>
-        <table class="tbl" data-table="topSessions">
-          <thead>
-            <tr>
-              <th data-sort="firstPrompt">Sesión</th>
-              <th data-sort="model">Modelo</th>
-              <th class="num" data-sort="totalTokens">Total</th>
-              <th class="num" data-sort="llmSteps">Pasos</th>
-            </tr>
-          </thead>
-          <tbody id="topBody"></tbody>
-        </table>
+      <div class="sec sec-wide">
+        <div class="sec-head">
+          <h3>Resumen de Sesiones Cargadas</h3>
+        </div>
+        <div id="globalStats" class="sec-desc">Cargando...</div>
+        <div class="table-wrap">
+          <table class="tbl" data-table="topSessions">
+            <thead>
+              <tr>
+                <th data-sort="firstPrompt">Sesión</th>
+                <th data-sort="model">Modelo</th>
+                <th class="num" data-sort="totalTokens">In+Out</th>
+                <th class="num" data-sort="totalWithCacheTokens">c/ Caché</th>
+                <th class="num" data-sort="llmSteps">Pasos</th>
+              </tr>
+            </thead>
+            <tbody id="topBody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </section>
-</div>
+</main>
 
 <script>
 (function () {
@@ -271,16 +1017,19 @@
 
   const state = {
     sessions: [],
+    totalAvailableSessions: 0,
+    limit: '200',
     selectedId: null,
     currentDetail: null,
     live: true,
     timer: null,
     filter: '',
+    activeTab: 'detail',
     sort: {
-      skills: { key: 'stepTokens', dir: 'desc' },
+      skills: { key: 'allocatedTokens', dir: 'desc' },
       steps: { key: 'stepIndex', dir: 'asc' },
-      tools: { key: 'stepTokens', dir: 'desc' },
-      globalSkills: { key: 'stepTokens', dir: 'desc' },
+      tools: { key: 'allocatedTokens', dir: 'desc' },
+      globalSkills: { key: 'allocatedTokens', dir: 'desc' },
       topSessions: { key: 'totalTokens', dir: 'desc' }
     }
   };
@@ -318,6 +1067,24 @@
   const $ = id => document.getElementById(id);
   const fmt = n => Number(n || 0).toLocaleString('es-AR');
 
+  function syncHeaderHeight() {
+    const h = $('appHeader').getBoundingClientRect().height;
+    document.documentElement.style.setProperty('--header-h', `${Math.ceil(h)}px`);
+  }
+
+  function setMobileTab(tab) {
+    state.activeTab = tab;
+    $('mainLayout').dataset.activeTab = tab;
+    document.querySelectorAll('.mobile-tab').forEach(btn => {
+      const active = btn.dataset.tab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    if (window.matchMedia('(max-width: 960px)').matches) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
   function relTime(iso) {
     if (!iso) return '-';
     const diff = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
@@ -338,14 +1105,16 @@
     pill.className = `pill ${mode}`;
     pill.textContent = text;
     $('offlineBanner').style.display = mode === 'offline' ? 'block' : 'none';
+    syncHeaderHeight();
   }
 
   async function fetchSessions() {
     try {
-      const res = await fetch('/api/sessions?limit=40', { cache: 'no-store' });
+      const res = await fetch(`/api/sessions?limit=${encodeURIComponent(state.limit)}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       state.sessions = data.sessions || [];
+      state.totalAvailableSessions = Number(data.totalAvailableSessions ?? state.sessions.length);
       if (!state.selectedId && state.sessions.length > 0) {
         state.selectedId = state.sessions[0].id;
       }
@@ -384,43 +1153,55 @@
         || skillNames.toLowerCase().includes(q);
     });
     $('sessCount').textContent = String(list.length);
+    $('sessTotalAvailable').textContent = String(state.totalAvailableSessions || state.sessions.length);
+    $('tabSessBadge').textContent = String(list.length);
 
     const box = $('sessList');
     box.innerHTML = '';
+    if (list.length === 0) {
+      box.innerHTML = '<div style="color:var(--mu);text-align:center;padding:18px 10px;font-size:12px;">Sin sesiones que coincidan con el filtro.</div>';
+      return;
+    }
     for (const s of list) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sess-item' + (s.id === state.selectedId ? ' active' : '');
       const modelLabel = s.models[0] || 'sin modelo';
-      const skillTags = (s.skills || []).slice(0, 3).map(sk => `<span class="tag ok">${esc(sk.name)}</span>`).join(' ');
+      const skillTags = (s.skills || []).slice(0, 3).map(sk => `<span class="tag ok">${esc(sk.name)}</span>`).join('');
+      const withCache = s.totalWithCacheTokens ?? (s.inputTokens + s.cacheReadTokens + s.outputTokens);
       btn.innerHTML = `
         <div class="sess-top">
           <span class="tag ac">${esc(modelLabel)}</span>
           <span>hace ${relTime(s.updatedAt)}</span>
         </div>
         <div class="sess-prompt" title="${esc(s.firstPrompt)}">${esc(s.firstPrompt)}</div>
-        ${skillTags ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">${skillTags}</div>` : ''}
+        ${skillTags ? `<div class="sess-skills">${skillTags}</div>` : ''}
         <div class="sess-meta">
-          <span>In: ${fmt(s.inputTokens)} · Out: ${fmt(s.outputTokens)}</span>
-          <strong>${fmt(s.totalTokens)} tok</strong>
+          <span>In+Out: <strong style="color:var(--tx)">${fmt(s.totalTokens)}</strong></span>
+          <strong style="color:var(--purp)" title="In (${fmt(s.inputTokens)}) + Cache (${fmt(s.cacheReadTokens)}) + Out (${fmt(s.outputTokens)})">${fmt(withCache)} c/caché</strong>
         </div>
       `;
       btn.addEventListener('click', () => {
         state.selectedId = s.id;
         renderSessions();
         fetchDetail(s.id);
+        if (window.matchMedia('(max-width: 960px)').matches) {
+          setMobileTab('detail');
+        }
       });
       box.appendChild(btn);
     }
   }
 
   function renderDetail(d) {
-    $('detailTitle').textContent = `2. Sesión ${d.id.slice(0, 8)}…`;
+    $('detailTitle').textContent = `Sesión ${d.id.slice(0, 8)}…`;
     $('detailModels').textContent = d.models.join(', ') || 'sin llamadas LLM';
+    $('detailModels').title = d.models.join(', ') || '';
     $('kIn').textContent = fmt(d.inputTokens);
     $('kCache').textContent = fmt(d.cacheReadTokens);
     $('kOut').textContent = fmt(d.outputTokens);
     $('kTot').textContent = fmt(d.totalTokens);
+    $('kTotCache').textContent = fmt(d.totalWithCacheTokens ?? (d.inputTokens + d.cacheReadTokens + d.outputTokens));
     $('kSteps').textContent = `${d.llmSteps} pasos LLM / ${d.totalSteps} eventos`;
 
     renderChart(d.steps || []);
@@ -430,15 +1211,16 @@
     skillsBody.innerHTML = '';
     const sortedSessSkills = sortRows(d.skills || [], 'skills', {});
     if (sortedSessSkills.length === 0) {
-      skillsBody.innerHTML = '<tr><td colspan="5" style="color:var(--mu);">No se detectaron skills invocadas en esta sesión.</td></tr>';
+      skillsBody.innerHTML = '<tr><td colspan="5" class="empty-row">No se detectaron skills invocadas en esta sesión.</td></tr>';
     } else {
       for (const sk of sortedSessSkills) {
         const tr = document.createElement('tr');
+        const alloc = sk.allocatedTokens ?? sk.stepTokens;
         tr.innerHTML = `
           <td><span class="tag ok">${esc(sk.name)}</span></td>
           <td class="num">${sk.calls}</td>
           <td class="num">${sk.stepsCount}</td>
-          <td class="num"><strong>${fmt(sk.stepTokens)}</strong></td>
+          <td class="num" title="Sin prorratear (pasos completos): ${fmt(sk.stepTokens)}"><strong>${fmt(alloc)}</strong></td>
           <td class="num" style="color:var(--cyan)">~${fmt(sk.injectedTokensEst)}</td>
         `;
         skillsBody.appendChild(tr);
@@ -449,15 +1231,16 @@
     toolsBody.innerHTML = '';
     const sortedTools = sortRows(d.tools || [], 'tools', {});
     if (sortedTools.length === 0) {
-      toolsBody.innerHTML = '<tr><td colspan="5" style="color:var(--mu);">Sin tools registradas en esta sesión.</td></tr>';
+      toolsBody.innerHTML = '<tr><td colspan="5" class="empty-row">Sin tools registradas en esta sesión.</td></tr>';
     } else {
       for (const tl of sortedTools) {
         const tr = document.createElement('tr');
+        const alloc = tl.allocatedTokens ?? tl.stepTokens;
         tr.innerHTML = `
           <td><span class="tag ac">${esc(tl.name)}</span></td>
           <td class="num">${tl.calls}</td>
           <td class="num">${tl.stepsCount}</td>
-          <td class="num"><strong>${fmt(tl.stepTokens)}</strong></td>
+          <td class="num" title="Sin prorratear (pasos completos): ${fmt(tl.stepTokens)}"><strong>${fmt(alloc)}</strong></td>
           <td class="num" style="color:var(--cyan)">~${fmt(tl.injectedTokensEst)}</td>
         `;
         toolsBody.appendChild(tr);
@@ -470,6 +1253,10 @@
       type: s => `${s.type} ${s.model || ''}`,
       tools: s => (s.toolCalls && s.toolCalls.length ? s.toolCalls.join(', ') : s.preview)
     });
+    if (sortedSteps.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-row">Sin pasos registrados.</td></tr>';
+      return;
+    }
     for (const st of sortedSteps) {
       const tr = document.createElement('tr');
       const tools = st.toolCalls && st.toolCalls.length
@@ -477,12 +1264,12 @@
         : st.preview;
       const skBadges = (st.skills || []).map(sk => `<span class="tag ok">${esc(sk)}</span>`).join(' ');
       tr.innerHTML = `
-        <td>${st.stepIndex}</td>
-        <td><strong>${esc(st.type === 'USER_INPUT' ? 'USER' : 'LLM')}</strong><div style="color:var(--mu);font-size:10.5px;">${esc(st.model || '')}</div></td>
+        <td class="num" style="color:var(--mu)">${st.stepIndex}</td>
+        <td><strong>${esc(st.type === 'USER_INPUT' ? 'USER' : 'LLM')}</strong><div style="color:var(--mu);font-size:10.5px;font-family:var(--font-mono);">${esc(st.model || '')}</div></td>
         <td class="num">${st.inputTokens ? fmt(st.inputTokens) : '-'}</td>
         <td class="num" style="color:var(--cyan)">${st.cacheReadTokens ? fmt(st.cacheReadTokens) : '-'}</td>
         <td class="num" style="color:var(--ok)">${st.outputTokens ? fmt(st.outputTokens) : '-'}</td>
-        <td style="max-width:220px;word-break:break-word;">${skBadges ? `<div style="margin-bottom:2px;">${skBadges}</div>` : ''}${esc(tools)}</td>
+        <td class="cell-clip">${skBadges ? `<div style="margin-bottom:3px;display:flex;flex-wrap:wrap;gap:3px;">${skBadges}</div>` : ''}${esc(tools)}</td>
       `;
       tbody.appendChild(tr);
     }
@@ -492,21 +1279,28 @@
     const svg = $('stepChart');
     const llm = steps.filter(s => s.type === 'PLANNER_RESPONSE');
     if (llm.length === 0) {
-      svg.innerHTML = '<text x="320" y="100" text-anchor="middle" fill="#8e9ab3" font-size="12">Sin pasos LLM registrados en esta sesión</text>';
+      svg.innerHTML = '<text x="320" y="100" text-anchor="middle" fill="#8c98b1" font-size="12">Sin pasos LLM registrados en esta sesión</text>';
       return;
     }
 
-    const W = 640, H = 200, padL = 48, padR = 14, padT = 16, padB = 26;
+    const W = 640, H = 200, padL = 54, padR = 14, padT = 14, padB = 26;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
     const maxVal = Math.max(100, ...llm.map(s => s.inputTokens + s.outputTokens + s.cacheReadTokens));
-    const barW = Math.max(6, Math.min(34, Math.floor(plotW / llm.length) - 4));
+    const midVal = Math.round(maxVal / 2);
+    const barW = Math.max(5, Math.min(34, Math.floor(plotW / llm.length) - 4));
     const stepX = plotW / llm.length;
 
-    let html = `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#273045"/>`;
-    html += `<line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#273045"/>`;
-    html += `<text x="${padL - 6}" y="${padT + 8}" text-anchor="end" fill="#8e9ab3" font-size="10">${fmt(maxVal)}</text>`;
-    html += `<text x="${padL - 6}" y="${H - padB}" text-anchor="end" fill="#8e9ab3" font-size="10">0</text>`;
+    const midY = padT + plotH / 2;
+    let html = `
+      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="#1d2536" stroke-dasharray="3 3"/>
+      <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="#1d2536" stroke-dasharray="3 3"/>
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#27324a"/>
+      <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#27324a"/>
+      <text x="${padL - 8}" y="${padT + 4}" text-anchor="end" fill="#8c98b1" font-size="9.5" font-family="ui-monospace,monospace">${fmt(maxVal)}</text>
+      <text x="${padL - 8}" y="${midY + 3}" text-anchor="end" fill="#66738e" font-size="9.5" font-family="ui-monospace,monospace">${fmt(midVal)}</text>
+      <text x="${padL - 8}" y="${H - padB + 3}" text-anchor="end" fill="#8c98b1" font-size="9.5" font-family="ui-monospace,monospace">0</text>
+    `;
 
     llm.forEach((s, idx) => {
       const x = padL + idx * stepX + (stepX - barW) / 2;
@@ -517,19 +1311,19 @@
       let y = H - padB;
       if (hIn > 0) {
         y -= hIn;
-        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hIn.toFixed(1)}" fill="#6ea8fe"><title>Paso ${s.stepIndex} Input: ${fmt(s.inputTokens)}</title></rect>`;
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hIn.toFixed(1)}" rx="1.5" fill="#6ea8fe"><title>Paso ${s.stepIndex} Input: ${fmt(s.inputTokens)}</title></rect>`;
       }
       if (hCache > 0) {
         y -= hCache;
-        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hCache.toFixed(1)}" fill="#22d3ee"><title>Paso ${s.stepIndex} Cache: ${fmt(s.cacheReadTokens)}</title></rect>`;
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hCache.toFixed(1)}" rx="1.5" fill="#22d3ee"><title>Paso ${s.stepIndex} Cache: ${fmt(s.cacheReadTokens)}</title></rect>`;
       }
       if (hOut > 0) {
         y -= hOut;
-        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hOut.toFixed(1)}" fill="#4ade80"><title>Paso ${s.stepIndex} Output: ${fmt(s.outputTokens)}</title></rect>`;
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hOut.toFixed(1)}" rx="1.5" fill="#4ade80"><title>Paso ${s.stepIndex} Output: ${fmt(s.outputTokens)}</title></rect>`;
       }
 
       if (llm.length <= 20 || idx % Math.ceil(llm.length / 12) === 0) {
-        html += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#8e9ab3" font-size="9.5">P${s.stepIndex}</text>`;
+        html += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 9}" text-anchor="middle" fill="#8c98b1" font-size="9.5" font-family="ui-monospace,monospace">P${s.stepIndex}</text>`;
       }
     });
 
@@ -541,38 +1335,60 @@
     const totIn = state.sessions.reduce((a, s) => a + s.inputTokens, 0);
     const totOut = state.sessions.reduce((a, s) => a + s.outputTokens, 0);
     const totCache = state.sessions.reduce((a, s) => a + s.cacheReadTokens, 0);
-    $('globalStats').innerHTML = `Últimas <strong>${state.sessions.length}</strong> sesiones: <strong>${fmt(totIn + totOut)}</strong> tokens (In: ${fmt(totIn)} · Cache: ${fmt(totCache)} · Out: ${fmt(totOut)})`;
+    const totInOut = totIn + totOut;
+    const totAll = totIn + totCache + totOut;
+    const avail = state.totalAvailableSessions || state.sessions.length;
+    $('globalStats').innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-mini"><div class="lbl">Sesiones</div><div class="val">${state.sessions.length} / ${avail}</div></div>
+        <div class="stat-mini"><div class="lbl">Total In + Out</div><div class="val" style="color:var(--ac)">${fmt(totInOut)}</div></div>
+        <div class="stat-mini"><div class="lbl">Total c/ Caché</div><div class="val" style="color:var(--purp)">${fmt(totAll)}</div></div>
+        <div class="stat-mini"><div class="lbl">Cache Read</div><div class="val" style="color:var(--cyan)">${fmt(totCache)}</div></div>
+      </div>
+      <div style="margin-top:6px;font-size:11px;color:var(--mu-dim);">In: ${fmt(totIn)} · Out: ${fmt(totOut)}</div>
+    `;
 
     const top = sortRows(state.sessions, 'topSessions', {
-      model: s => s.models[0] || ''
+      model: s => s.models[0] || '',
+      totalWithCacheTokens: s => s.totalWithCacheTokens ?? (s.inputTokens + s.cacheReadTokens + s.outputTokens)
     }).slice(0, 10);
     const tbody = $('topBody');
     tbody.innerHTML = '';
-    for (const s of top) {
-      const tr = document.createElement('tr');
-      tr.style.cursor = 'pointer';
-      tr.innerHTML = `
-        <td title="${esc(s.firstPrompt)}">${esc(s.firstPrompt.slice(0, 34))}${s.firstPrompt.length > 34 ? '…' : ''}</td>
-        <td><span class="tag">${esc((s.models[0] || '-').replace('gemini-', 'g-'))}</span></td>
-        <td class="num"><strong>${fmt(s.totalTokens)}</strong></td>
-        <td class="num">${s.llmSteps}</td>
-      `;
-      tr.addEventListener('click', () => {
-        state.selectedId = s.id;
-        renderSessions();
-        fetchDetail(s.id);
-      });
-      tbody.appendChild(tr);
+    if (top.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-row">Sin sesiones cargadas.</td></tr>';
+    } else {
+      for (const s of top) {
+        const tr = document.createElement('tr');
+        tr.style.cursor = 'pointer';
+        const withCache = s.totalWithCacheTokens ?? (s.inputTokens + s.cacheReadTokens + s.outputTokens);
+        tr.innerHTML = `
+          <td title="${esc(s.firstPrompt)}">${esc(s.firstPrompt.slice(0, 30))}${s.firstPrompt.length > 30 ? '…' : ''}</td>
+          <td><span class="tag">${esc((s.models[0] || '-').replace('gemini-', 'g-'))}</span></td>
+          <td class="num"><strong>${fmt(s.totalTokens)}</strong></td>
+          <td class="num" style="color:var(--purp)">${fmt(withCache)}</td>
+          <td class="num">${s.llmSteps}</td>
+        `;
+        tr.addEventListener('click', () => {
+          state.selectedId = s.id;
+          renderSessions();
+          fetchDetail(s.id);
+          if (window.matchMedia('(max-width: 960px)').matches) {
+            setMobileTab('detail');
+          }
+        });
+        tbody.appendChild(tr);
+      }
     }
 
     const aggSkills = Object.create(null);
     for (const s of state.sessions) {
       for (const sk of s.skills || []) {
         if (!aggSkills[sk.name]) {
-          aggSkills[sk.name] = { name: sk.name, sessions: 0, calls: 0, stepTokens: 0 };
+          aggSkills[sk.name] = { name: sk.name, sessions: 0, calls: 0, allocatedTokens: 0, stepTokens: 0 };
         }
         aggSkills[sk.name].sessions += 1;
         aggSkills[sk.name].calls += sk.calls;
+        aggSkills[sk.name].allocatedTokens += (sk.allocatedTokens ?? sk.stepTokens);
         aggSkills[sk.name].stepTokens += sk.stepTokens;
       }
     }
@@ -580,7 +1396,7 @@
     const gSkillsBody = $('globalSkillsBody');
     gSkillsBody.innerHTML = '';
     if (sortedSkills.length === 0) {
-      gSkillsBody.innerHTML = '<tr><td colspan="4" style="color:var(--mu);">Sin skills detectadas en las sesiones recientes.</td></tr>';
+      gSkillsBody.innerHTML = '<tr><td colspan="4" class="empty-row">Sin skills detectadas en las sesiones cargadas.</td></tr>';
     } else {
       for (const sk of sortedSkills.slice(0, 10)) {
         const tr = document.createElement('tr');
@@ -589,12 +1405,15 @@
           <td><span class="tag ok">${esc(sk.name)}</span></td>
           <td class="num">${sk.sessions}</td>
           <td class="num">${sk.calls}</td>
-          <td class="num"><strong>${fmt(sk.stepTokens)}</strong></td>
+          <td class="num" title="Sin prorratear: ${fmt(sk.stepTokens)}"><strong>${fmt(sk.allocatedTokens)}</strong></td>
         `;
         tr.addEventListener('click', () => {
           $('txtFilter').value = sk.name;
           state.filter = sk.name;
           renderSessions();
+          if (window.matchMedia('(max-width: 960px)').matches) {
+            setMobileTab('sessions');
+          }
         });
         gSkillsBody.appendChild(tr);
       }
@@ -608,14 +1427,25 @@
     }, 2000);
   }
 
+  document.querySelectorAll('.mobile-tab').forEach(btn => {
+    btn.addEventListener('click', () => setMobileTab(btn.dataset.tab));
+  });
+
   $('txtFilter').addEventListener('input', e => {
     state.filter = e.target.value;
     renderSessions();
   });
 
+  $('selLimit').addEventListener('change', e => {
+    state.limit = e.target.value;
+    fetchSessions();
+  });
+
   $('btnToggleLive').addEventListener('click', () => {
     state.live = !state.live;
-    $('btnToggleLive').textContent = state.live ? '⏸ Pausar' : '▶ Reanudar';
+    $('btnToggleLive').innerHTML = state.live
+      ? '⏸ <span class="btn-label">Pausar</span>'
+      : '▶ <span class="btn-label">Reanudar</span>';
     setStatus(state.live ? 'live' : 'paused', state.live ? 'LIVE 2s' : 'PAUSADO');
   });
 
@@ -637,6 +1467,8 @@
 
   $('btnRefresh').addEventListener('click', fetchSessions);
 
+  window.addEventListener('resize', syncHeaderHeight);
+  syncHeaderHeight();
   fetchSessions();
   startTimer();
 })();

@@ -71,7 +71,9 @@ function parseTranscript(transcriptPath) {
         calls: 0,
         stepsCount: 0,
         stepTokens: 0,
+        allocatedTokens: 0,
         cacheTokens: 0,
+        allocatedCacheTokens: 0,
         injectedTokensEst: 0
       };
     }
@@ -157,18 +159,26 @@ function parseTranscript(transcriptPath) {
         : [];
 
       const stepSkills = Array.from(stepSkillsSet);
+      const skillTokShare = stepSkills.length > 0 ? (inTok + outTok) / stepSkills.length : 0;
+      const skillCacheShare = stepSkills.length > 0 ? cacheTok / stepSkills.length : 0;
       for (const sk of stepSkills) {
         const entry = ensureMetric(skillsMap, sk);
         entry.stepsCount += 1;
         entry.stepTokens += inTok + outTok;
+        entry.allocatedTokens += skillTokShare;
         entry.cacheTokens += cacheTok;
+        entry.allocatedCacheTokens += skillCacheShare;
       }
       const stepTools = Array.from(stepToolsSet);
+      const toolTokShare = stepTools.length > 0 ? (inTok + outTok) / stepTools.length : 0;
+      const toolCacheShare = stepTools.length > 0 ? cacheTok / stepTools.length : 0;
       for (const tl of stepTools) {
         const entry = ensureMetric(toolsMap, tl);
         entry.stepsCount += 1;
         entry.stepTokens += inTok + outTok;
+        entry.allocatedTokens += toolTokShare;
         entry.cacheTokens += cacheTok;
+        entry.allocatedCacheTokens += toolCacheShare;
       }
       pendingSkills = stepSkills;
       pendingTools = stepTools;
@@ -190,8 +200,18 @@ function parseTranscript(transcriptPath) {
     }
   }
 
-  const skills = Object.values(skillsMap).sort((a, b) => b.stepTokens - a.stepTokens);
-  const tools = Object.values(toolsMap).sort((a, b) => b.stepTokens - a.stepTokens);
+  const finalizeMetrics = (map) => Object.values(map)
+    .map(m => ({
+      ...m,
+      allocatedTokens: Math.round(m.allocatedTokens),
+      allocatedCacheTokens: Math.round(m.allocatedCacheTokens)
+    }))
+    .sort((a, b) => b.allocatedTokens - a.allocatedTokens);
+
+  const skills = finalizeMetrics(skillsMap);
+  const tools = finalizeMetrics(toolsMap);
+  const totalTokens = inputTokens + outputTokens;
+  const totalWithCacheTokens = inputTokens + cacheReadTokens + outputTokens;
 
   return {
     firstPrompt: firstPrompt || '(Sin prompt de usuario)',
@@ -200,7 +220,8 @@ function parseTranscript(transcriptPath) {
     inputTokens,
     cacheReadTokens,
     outputTokens,
-    totalTokens: inputTokens + outputTokens,
+    totalTokens,
+    totalWithCacheTokens,
     llmSteps,
     totalSteps,
     toolCounts,
@@ -210,34 +231,47 @@ function parseTranscript(transcriptPath) {
   };
 }
 
-function listSessions(limit = 40) {
+function listSessions(limit = 200) {
   if (!fs.existsSync(BRAIN_DIR)) {
-    return [];
+    return { sessions: [], totalAvailableSessions: 0 };
   }
 
   const entries = fs.readdirSync(BRAIN_DIR, { withFileTypes: true });
-  const sessions = [];
+  const candidates = [];
 
   for (const ent of entries) {
     if (!ent.isDirectory()) continue;
     const id = ent.name;
     const transcriptPath = path.join(BRAIN_DIR, id, '.system_generated', 'logs', 'transcript.jsonl');
     if (!fs.existsSync(transcriptPath)) continue;
-
     try {
       const stat = fs.statSync(transcriptPath);
-      const parsed = parseTranscript(transcriptPath);
+      candidates.push({ id, transcriptPath, stat });
+    } catch {
+      // Omitir sesiones ilegibles
+    }
+  }
+
+  const totalAvailableSessions = candidates.length;
+  candidates.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs);
+  const selected = limit > 0 ? candidates.slice(0, limit) : candidates;
+  const sessions = [];
+
+  for (const item of selected) {
+    try {
+      const parsed = parseTranscript(item.transcriptPath);
       sessions.push({
-        id,
-        updatedAt: parsed.lastEventAt || stat.mtime.toISOString(),
-        mtimeMs: stat.mtimeMs,
-        sizeBytes: stat.size,
+        id: item.id,
+        updatedAt: parsed.lastEventAt || item.stat.mtime.toISOString(),
+        mtimeMs: item.stat.mtimeMs,
+        sizeBytes: item.stat.size,
         firstPrompt: parsed.firstPrompt.slice(0, 140),
         models: parsed.models,
         inputTokens: parsed.inputTokens,
         cacheReadTokens: parsed.cacheReadTokens,
         outputTokens: parsed.outputTokens,
         totalTokens: parsed.totalTokens,
+        totalWithCacheTokens: parsed.totalWithCacheTokens,
         llmSteps: parsed.llmSteps,
         totalSteps: parsed.totalSteps,
         toolCounts: parsed.toolCounts,
@@ -248,8 +282,7 @@ function listSessions(limit = 40) {
     }
   }
 
-  sessions.sort((a, b) => b.mtimeMs - a.mtimeMs);
-  return sessions.slice(0, limit);
+  return { sessions, totalAvailableSessions };
 }
 
 function getSessionDetail(id) {
@@ -387,11 +420,16 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/sessions') {
-    const limit = Math.min(100, Math.max(5, Number(url.searchParams.get('limit')) || 40));
-    const sessions = listSessions(limit);
+    const rawLimit = (url.searchParams.get('limit') || '200').toLowerCase();
+    const limit = rawLimit === 'all' || rawLimit === '0'
+      ? 0
+      : Math.min(1000, Math.max(5, Number(rawLimit) || 200));
+    const { sessions, totalAvailableSessions } = listSessions(limit);
     return sendJson(res, 200, {
       brainDir: BRAIN_DIR,
       lightModel: LIGHT_MODEL,
+      totalAvailableSessions,
+      limit: limit === 0 ? 'all' : limit,
       sessions
     });
   }
@@ -425,7 +463,7 @@ const server = http.createServer(async (req, res) => {
           finalPrompt = [
             `Responde breve en español sobre esta sesión agy (sin leer archivos extra salvo necesidad):`,
             `ID=${detail.id} | modelos=${detail.models.join(',') || 'n/a'} | pasos_llm=${detail.llmSteps}`,
-            `tokens_input=${detail.inputTokens} | cache_read=${detail.cacheReadTokens} | tokens_output=${detail.outputTokens} | total=${detail.totalTokens}`,
+            `tokens_input=${detail.inputTokens} | cache_read=${detail.cacheReadTokens} | tokens_output=${detail.outputTokens} | total_in_out=${detail.totalTokens} | total_con_cache=${detail.totalWithCacheTokens}`,
             `tools=[${topTools}]`,
             `primer_prompt="${detail.firstPrompt.slice(0, 140)}"`,
             `Pregunta: ${userPrompt}`
