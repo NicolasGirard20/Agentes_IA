@@ -34,7 +34,9 @@
     --radius: 10px;
     --radius-lg: 14px;
     --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    --shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.55);
     --header-h: 64px;
+    --sidebar-w: 228px;
     --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
@@ -61,7 +63,6 @@
     color: #cfe0ff;
   }
 
-  /* Custom slim scrollbars */
   * {
     scrollbar-width: thin;
     scrollbar-color: #2b3650 transparent;
@@ -71,7 +72,6 @@
   *::-webkit-scrollbar-thumb { background: #2b3650; border-radius: 999px; }
   *::-webkit-scrollbar-thumb:hover { background: #3b4a6c; }
 
-  /* Focus styles */
   :focus-visible {
     outline: 2px solid var(--ac);
     outline-offset: 2px;
@@ -90,7 +90,7 @@
     padding: 10px 18px;
     min-height: var(--header-h);
     border-bottom: 1px solid var(--bd);
-    background: rgba(12, 16, 25, 0.88);
+    background: rgba(12, 16, 25, 0.9);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
@@ -99,7 +99,7 @@
     align-items: center;
     gap: 11px;
     min-width: 0;
-    flex: 1 1 280px;
+    flex: 1 1 240px;
   }
   .brand-mark {
     width: 34px;
@@ -146,14 +146,99 @@
     align-items: center;
     gap: 6px;
   }
-  .nav-links {
+
+  /* SESSIONS DROPDOWN IN TOP-RIGHT CORNER */
+  .sessions-menu-wrap {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
     padding-left: 8px;
     border-left: 1px solid var(--bd);
   }
-  .nav-links a { text-decoration: none; }
+  .btn-sessions-trigger {
+    background: var(--card);
+    border: 1px solid rgba(110, 168, 254, 0.35);
+    color: var(--tx);
+    font-weight: 600;
+    padding: 6px 12px;
+    gap: 7px;
+  }
+  .btn-sessions-trigger:hover:not(:disabled),
+  .btn-sessions-trigger[aria-expanded="true"] {
+    background: var(--ac-soft);
+    border-color: var(--ac);
+    color: var(--tx);
+  }
+  .btn-sessions-trigger .caret {
+    font-size: 10px;
+    color: var(--mu);
+    transition: transform .15s ease;
+  }
+  .btn-sessions-trigger[aria-expanded="true"] .caret {
+    transform: rotate(180deg);
+    color: var(--ac);
+  }
+  .sessions-count-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    background: rgba(110, 168, 254, 0.18);
+    color: var(--ac);
+  }
+
+  .sessions-dropdown {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    width: min(390px, calc(100vw - 24px));
+    max-height: min(74vh, 620px);
+    background: var(--panel);
+    border: 1px solid var(--bd);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-pop);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 60;
+  }
+  .sessions-dropdown.open {
+    display: flex;
+  }
+  .sessions-dd-head {
+    padding: 11px 13px;
+    border-bottom: 1px solid var(--bd);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent);
+  }
+  .sessions-dd-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sessions-dd-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .sessions-dd-filter {
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid var(--bd-soft);
+    background: rgba(11, 15, 24, 0.55);
+  }
+  .sessions-dd-body {
+    padding: 10px 12px 12px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 120px;
+  }
 
   /* STATUS PILL */
   .pill {
@@ -267,6 +352,55 @@
   }
   input[type="search"]::placeholder { color: var(--mu-dim); }
 
+  /* SEGMENTED CONTROLS */
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    background: var(--sunken);
+    border: 1px solid var(--bd);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    color: var(--mu);
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: 6px;
+  }
+  .seg button:hover:not(:disabled) {
+    color: var(--tx);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .seg button.active {
+    background: var(--ac-soft);
+    color: var(--ac);
+    box-shadow: inset 0 0 0 1px rgba(110, 168, 254, 0.4);
+  }
+
+  .check-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 8px;
+    background: var(--sunken);
+    border: 1px solid var(--bd);
+    font-size: 11.5px;
+    color: var(--mu);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .check-pill input {
+    margin: 0;
+    padding: 0;
+    accent-color: var(--ac);
+  }
+
   /* OFFLINE BANNER */
   .offline-banner {
     display: none;
@@ -286,77 +420,166 @@
     word-break: break-all;
   }
 
-  /* MOBILE / TABLET TABS */
-  .mobile-tabs {
-    display: none;
-    position: sticky;
-    top: var(--header-h);
-    z-index: 30;
-    padding: 8px 12px;
-    gap: 6px;
-    background: rgba(11, 15, 24, 0.94);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--bd);
-  }
-  .mobile-tab {
-    flex: 1 1 0;
-    padding: 8px 10px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--mu);
-    background: var(--panel);
-    border: 1px solid var(--bd);
-    border-radius: 8px;
-  }
-  .mobile-tab.active {
-    color: var(--tx);
-    background: var(--ac-soft);
-    border-color: rgba(110, 168, 254, 0.55);
-  }
-  .tab-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 6px;
-    border-radius: 999px;
-    font-size: 10.5px;
-    font-family: var(--font-mono);
-    background: rgba(255, 255, 255, 0.08);
-    color: inherit;
-  }
-
-  /* MAIN LAYOUT */
-  .layout {
+  /* APP SHELL: LEFT SIDEBAR + MAIN CONTENT */
+  .app-shell {
     display: grid;
-    grid-template-columns: minmax(270px, 320px) minmax(0, 1fr) minmax(300px, 380px);
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
     gap: 12px;
     padding: 12px 14px 14px;
-    height: calc(100vh - var(--header-h));
-    min-height: 540px;
+    min-height: calc(100vh - var(--header-h));
     max-width: 1920px;
     margin: 0 auto;
+    align-items: start;
   }
 
-  .col {
+  aside.sidebar {
+    position: sticky;
+    top: calc(var(--header-h) + 12px);
     background: var(--panel);
     border: 1px solid var(--bd);
     border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    padding: 12px 10px;
     display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: calc(100vh - var(--header-h) - 24px);
+    overflow-y: auto;
+  }
+  .side-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--mu-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 0 8px;
+    margin-bottom: 4px;
+  }
+  .side-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .side-btn {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+    padding: 9px 10px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--mu);
+    font-weight: 600;
+    font-size: 12.5px;
+    gap: 9px;
+    white-space: normal;
+  }
+  .side-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: var(--bd-soft);
+    color: var(--tx);
+  }
+  .side-btn.active {
+    background: linear-gradient(90deg, rgba(110, 168, 254, 0.16), rgba(110, 168, 254, 0.06));
+    border-color: rgba(110, 168, 254, 0.45);
+    color: var(--tx);
+    box-shadow: inset 3px 0 0 var(--ac);
+  }
+  .side-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--mu);
+    flex-shrink: 0;
+  }
+  .side-btn.active .side-icon {
+    background: var(--ac-soft);
+    color: var(--ac);
+  }
+  .side-btn-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .side-btn-sub {
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--mu-dim);
+  }
+  .side-btn.active .side-btn-sub {
+    color: var(--mu);
+  }
+
+  .side-card {
+    background: var(--sunken);
+    border: 1px solid var(--bd);
+    border-radius: var(--radius);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: auto;
+  }
+  .side-card-title {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ac);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .side-card-prompt {
+    font-size: 11.5px;
+    color: var(--tx);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.35;
+  }
+  .side-card-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--mu);
+    font-family: var(--font-mono);
+  }
+
+  /* VIEW PANELS */
+  .main-area {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .view-panel {
+    display: none;
+    background: var(--panel);
+    border: 1px solid var(--bd);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
     flex-direction: column;
     overflow: hidden;
     min-width: 0;
-    min-height: 0;
-    box-shadow: var(--shadow);
   }
+  .view-panel.active {
+    display: flex;
+  }
+
   .col-h {
-    padding: 11px 14px;
+    padding: 12px 16px;
     border-bottom: 1px solid var(--bd);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
     font-weight: 600;
-    font-size: 13px;
+    font-size: 13.5px;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent);
     flex-shrink: 0;
     min-width: 0;
@@ -364,39 +587,33 @@
   .col-h-title {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .col-h-controls {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    flex-shrink: 0;
   }
   .col-num {
     display: inline-grid;
     place-items: center;
-    width: 19px;
-    height: 19px;
+    width: 21px;
+    height: 21px;
     border-radius: 6px;
     background: var(--ac-soft);
     color: var(--ac);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 700;
     font-family: var(--font-mono);
     flex-shrink: 0;
   }
   .scroll {
-    padding: 12px;
-    overflow-y: auto;
-    overflow-x: hidden;
-    flex: 1;
+    padding: 14px 16px 18px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
     min-width: 0;
   }
 
@@ -405,10 +622,10 @@
     background: var(--card);
     border: 1px solid var(--bd);
     border-radius: var(--radius);
-    padding: 12px;
+    padding: 13px 14px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
   }
   .sec-head {
@@ -417,6 +634,12 @@
     justify-content: space-between;
     gap: 8px;
     flex-wrap: wrap;
+  }
+  .sec-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
   }
   .sec h3 {
     margin: 0;
@@ -430,6 +653,12 @@
     font-size: 11.5px;
     color: var(--mu);
     line-height: 1.4;
+  }
+
+  .dash-grid-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 14px;
   }
 
   /* SESSIONS LIST */
@@ -495,7 +724,7 @@
     font-size: 11px;
     color: var(--mu);
     font-variant-numeric: tabular-nums;
-    padding-top: 2px;
+    padding-top: 3px;
     border-top: 1px solid var(--bd-soft);
   }
 
@@ -503,6 +732,7 @@
   .tag {
     display: inline-flex;
     align-items: center;
+    gap: 4px;
     font-size: 10.5px;
     font-weight: 600;
     padding: 2px 7px;
@@ -519,19 +749,23 @@
   .tag.ok { color: var(--ok); border-color: rgba(74, 222, 128, 0.35); background: var(--ok-soft); }
   .tag.ac { color: var(--ac); border-color: rgba(110, 168, 254, 0.35); background: var(--ac-soft); }
   .tag.purp { color: var(--purp); border-color: rgba(192, 132, 252, 0.35); background: var(--purp-soft); }
+  .tag.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: var(--warn-soft); }
 
   /* KPI BAR */
   .kpi-bar {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 8px;
+    gap: 9px;
+  }
+  .kpi-bar.cols-6 {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .kpi {
     position: relative;
     background: var(--card);
     border: 1px solid var(--bd);
     border-radius: var(--radius);
-    padding: 10px 12px;
+    padding: 11px 12px;
     overflow: hidden;
     min-width: 0;
   }
@@ -544,11 +778,11 @@
     opacity: 0.9;
   }
   .kpi .k {
-    font-size: 10.5px;
-    font-weight: 600;
+    font-size: 10px;
+    font-weight: 700;
     color: var(--mu);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.045em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -560,7 +794,7 @@
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     font-family: var(--font-mono);
-    line-height: 1.15;
+    line-height: 1.18;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -574,19 +808,32 @@
     text-overflow: ellipsis;
   }
 
-  /* CHART */
+  /* CHARTS */
   .chart-box {
     background: var(--sunken);
     border: 1px solid var(--bd);
-    border-radius: 8px;
-    padding: 10px 10px 8px;
+    border-radius: 9px;
+    padding: 12px 12px 10px;
     overflow: hidden;
+    position: relative;
   }
   .chart-box svg {
     width: 100%;
     height: auto;
     display: block;
-    min-height: 150px;
+    min-height: 160px;
+  }
+  .chart-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 14px;
+    margin-top: 9px;
+    padding-top: 8px;
+    border-top: 1px solid var(--bd-soft);
+    font-size: 11.5px;
+    color: var(--mu);
   }
   .legend {
     display: flex;
@@ -594,9 +841,6 @@
     gap: 8px 14px;
     font-size: 11.5px;
     color: var(--mu);
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--bd-soft);
   }
   .legend-item {
     display: inline-flex;
@@ -608,23 +852,128 @@
     height: 10px;
     border-radius: 3px;
     display: inline-block;
+    flex-shrink: 0;
+  }
+
+  /* DONUT LAYOUT */
+  .donut-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 6px 4px;
+  }
+  .donut-svg {
+    width: 168px !important;
+    height: 168px !important;
+    min-height: 168px !important;
+    flex-shrink: 0;
+  }
+  .donut-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1 1 160px;
+    min-width: 150px;
+  }
+  .donut-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .donut-row .lbl {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--mu);
+  }
+  .donut-row .val {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--tx);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* HORIZONTAL MODEL BARS */
+  .hbar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .hbar-item {
+    display: grid;
+    grid-template-columns: minmax(150px, 240px) minmax(0, 1fr) 118px;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .hbar-name {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .hbar-name span.nm {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+    color: var(--tx);
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .status-dot.avail { background: var(--ok); box-shadow: 0 0 6px rgba(74, 222, 128, 0.5); }
+  .status-dot.legacy { background: var(--warn); }
+  .hbar-track {
+    height: 18px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--bd-soft);
+    overflow: hidden;
+    position: relative;
+  }
+  .hbar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width .25s ease;
+    min-width: 0;
+  }
+  .hbar-val {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11.5px;
+    color: var(--tx);
+    white-space: nowrap;
+  }
+  .hbar-val span.pct {
+    color: var(--mu);
+    font-size: 10.5px;
+    margin-left: 4px;
   }
 
   /* GLOBAL STATS SUMMARY */
   .stats-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
   }
   .stat-mini {
     background: var(--sunken);
     border: 1px solid var(--bd-soft);
     border-radius: 7px;
-    padding: 7px 9px;
+    padding: 8px 10px;
     min-width: 0;
   }
   .stat-mini .lbl { font-size: 10px; color: var(--mu); text-transform: uppercase; letter-spacing: 0.04em; }
-  .stat-mini .val { font-size: 13px; font-weight: 700; font-family: var(--font-mono); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .stat-mini .val { font-size: 14px; font-weight: 700; font-family: var(--font-mono); margin-top: 2px; font-variant-numeric: tabular-nums; }
 
   /* TABLES */
   .table-wrap {
@@ -636,8 +985,8 @@
     background: var(--sunken);
     -webkit-overflow-scrolling: touch;
   }
-  .table-wrap.tall { max-height: 340px; }
-  .table-wrap.med { max-height: 260px; }
+  .table-wrap.tall { max-height: 390px; }
+  .table-wrap.med { max-height: 290px; }
 
   table.tbl {
     width: 100%;
@@ -645,10 +994,11 @@
     font-size: 12px;
     min-width: 340px;
   }
-  table.tbl.steps-tbl { min-width: 540px; }
+  table.tbl.steps-tbl { min-width: 560px; }
+  table.tbl.models-tbl { min-width: 720px; }
   table.tbl th, table.tbl td {
     border-bottom: 1px solid var(--bd-soft);
-    padding: 7px 9px;
+    padding: 7px 10px;
     text-align: left;
     vertical-align: top;
   }
@@ -657,8 +1007,8 @@
   table.tbl th {
     background: #101622;
     color: var(--mu);
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 10.5px;
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.03em;
     position: sticky;
@@ -683,118 +1033,117 @@
     white-space: nowrap;
   }
   .cell-clip {
-    max-width: 240px;
+    max-width: 320px;
     word-break: break-word;
     line-height: 1.38;
   }
   .empty-row {
     color: var(--mu);
     text-align: center !important;
-    padding: 16px 10px !important;
+    padding: 18px 10px !important;
     font-style: italic;
+  }
+
+  /* TOOLTIP */
+  .chart-tooltip {
+    position: fixed;
+    z-index: 100;
+    pointer-events: none;
+    background: rgba(12, 16, 25, 0.96);
+    border: 1px solid rgba(110, 168, 254, 0.45);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    color: var(--tx);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    display: none;
+    max-width: 260px;
+    line-height: 1.45;
+  }
+  .chart-tooltip strong.tt-head {
+    display: block;
+    color: var(--ac);
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+  .tt-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
   }
 
   /* =========================================================
      RESPONSIVE BREAKPOINTS
      ========================================================= */
-
-  /* Compact desktop / large laptop */
-  @media (max-width: 1460px) {
+  @media (max-width: 1420px) {
+    .kpi-bar.cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 1180px) {
+    .dash-grid-2 { grid-template-columns: 1fr; }
     .kpi-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .layout {
-      grid-template-columns: 270px minmax(0, 1fr) 320px;
-    }
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-
-  /* Tablet / medium desktop: 2 columns (Sessions left, Detail/Global stacked) */
-  @media (max-width: 1200px) and (min-width: 961px) {
-    .layout {
-      grid-template-columns: 280px minmax(0, 1fr);
-      height: auto;
-      min-height: calc(100vh - var(--header-h));
-      align-items: start;
-    }
-    .col-sessions {
-      position: sticky;
-      top: calc(var(--header-h) + 12px);
-      max-height: calc(100vh - var(--header-h) - 24px);
-    }
-    .col-global {
-      grid-column: 1 / -1;
-    }
-    .col-global .scroll {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-    }
-    .col-global .sec-wide {
-      grid-column: 1 / -1;
-    }
-    .kpi-bar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  }
-
-  /* Mobile & small tablet: tabbed single-panel view */
-  @media (max-width: 960px) {
+  @media (max-width: 900px) {
     :root { --header-h: 58px; }
-    header.top {
-      padding: 10px 12px;
-      gap: 8px;
-    }
+    header.top { padding: 10px 12px; gap: 8px; }
     header.top .sub { display: none; }
     header.top h1 { font-size: 14.5px; }
     .brand-mark { width: 30px; height: 30px; font-size: 12px; }
-    .nav-links {
-      border-left: none;
-      padding-left: 0;
-    }
-    .header-actions {
-      width: 100%;
-      justify-content: space-between;
-    }
+    .header-actions { width: 100%; justify-content: space-between; }
+    .sessions-menu-wrap { border-left: none; padding-left: 0; }
 
-    .mobile-tabs { display: flex; }
-
-    .layout {
-      display: block;
-      height: auto;
-      min-height: 0;
+    .app-shell {
+      grid-template-columns: 1fr;
       padding: 10px 12px 24px;
     }
-    .col {
-      display: none;
-      border-radius: var(--radius);
+    aside.sidebar {
+      position: static;
       max-height: none;
-      overflow: visible;
+      padding: 8px;
     }
-    .layout[data-active-tab="sessions"] .col-sessions,
-    .layout[data-active-tab="detail"] .col-detail,
-    .layout[data-active-tab="global"] .col-global {
-      display: flex;
+    .side-label, .side-card, .side-btn-sub { display: none; }
+    .side-nav {
+      flex-direction: row;
+      gap: 6px;
     }
-    .scroll {
-      overflow-y: visible;
-      padding: 11px;
+    .side-btn {
+      flex: 1 1 0;
+      justify-content: center;
+      text-align: center;
+      padding: 8px 6px;
+      font-size: 11.5px;
+      gap: 6px;
     }
-    .kpi-bar {
+    .side-btn.active {
+      box-shadow: inset 0 -2px 0 var(--ac);
+    }
+    .side-icon { width: 18px; height: 18px; font-size: 10px; }
+
+    .kpi-bar,
+    .kpi-bar.cols-6 {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .kpi:last-child {
-      grid-column: 1 / -1;
+    .hbar-item {
+      grid-template-columns: minmax(110px, 150px) minmax(0, 1fr) 92px;
+      gap: 7px;
     }
-    .kpi .v { font-size: 16px; }
-    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-
-  /* Small phones */
-  @media (max-width: 480px) {
+  @media (max-width: 520px) {
     .btn-label { display: none; }
     .header-actions button { padding: 6px 9px; font-size: 12px; }
-    .nav-links button .nav-arrow { display: none; }
-    .mobile-tab { padding: 7px 6px; font-size: 11.5px; }
-    .tab-badge { display: none; }
-    .sec { padding: 10px; }
-    .col-h { padding: 10px 11px; }
+    .scroll { padding: 11px; }
+    .sec { padding: 11px; }
     .kpi .v { font-size: 15px; }
+    .hbar-item {
+      grid-template-columns: 1fr auto;
+    }
+    .hbar-track {
+      grid-column: 1 / -1;
+      order: 3;
+      height: 12px;
+    }
   }
 </style>
 </head>
@@ -807,16 +1156,53 @@
       <div class="sub">Lectura directa de <code>transcript.jsonl</code> (0 tokens al monitorear) · Tiempo real local</div>
     </div>
   </div>
+
   <div class="header-actions">
     <div class="btn-group">
       <span id="statusPill" class="pill live">LIVE 2s</span>
       <button id="btnToggleLive" type="button" title="Pausar o reanudar lectura en vivo">⏸ <span class="btn-label">Pausar</span></button>
       <button id="btnRefresh" type="button" class="pri" title="Actualizar ahora">↻ <span class="btn-label">Actualizar</span></button>
     </div>
-    <nav class="nav-links" aria-label="Navegación">
-      <a href="eficiencia.html"><button type="button" class="ghost">Eficiencia <span class="nav-arrow">→</span></button></a>
-      <a href="index.html"><button type="button" class="ghost">Protocolo <span class="nav-arrow">→</span></button></a>
-    </nav>
+
+    <!-- BOTÓN DESPLEGABLE DE SESIONES (antes panel 1) -->
+    <div class="sessions-menu-wrap" id="sessionsMenuWrap">
+      <button
+        id="btnSessionsToggle"
+        type="button"
+        class="btn-sessions-trigger"
+        aria-haspopup="true"
+        aria-expanded="false"
+        aria-controls="sessionsDropdown"
+        title="Abrir selector de sesiones"
+      >
+        <span>☰ Sesiones</span>
+        <span id="btnSessBadge" class="sessions-count-badge">0/0</span>
+        <span class="caret" aria-hidden="true">▾</span>
+      </button>
+
+      <div id="sessionsDropdown" class="sessions-dropdown" role="dialog" aria-label="Selector de sesiones">
+        <div class="sessions-dd-head">
+          <span class="sessions-dd-title">
+            Sesiones (<span id="sessCount">0</span>/<span id="sessTotalAvailable">0</span>)
+          </span>
+          <span class="sessions-dd-controls">
+            <select id="selLimit" title="Cantidad de sesiones a cargar" style="padding:3px 6px;font-size:11px;">
+              <option value="40">40</option>
+              <option value="100">100</option>
+              <option value="200" selected>200</option>
+              <option value="all">Todas</option>
+            </select>
+            <span id="lastPoll" style="font-size:11px;color:var(--mu);font-family:var(--font-mono);">-</span>
+          </span>
+        </div>
+        <div class="sessions-dd-filter">
+          <input id="txtFilter" type="search" placeholder="Filtrar por prompt, skill, modelo o ID..." aria-label="Filtrar sesiones">
+        </div>
+        <div class="sessions-dd-body">
+          <div id="sessList" class="sess-list"></div>
+        </div>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -825,195 +1211,371 @@
   <div style="margin-top:6px;"><code>node simulador/agy-tokens-server.js</code> y abre <code>http://127.0.0.1:3737/agy-tokens.html</code></div>
 </div>
 
-<nav class="mobile-tabs" role="tablist" aria-label="Secciones del monitor">
-  <button type="button" role="tab" class="mobile-tab" data-tab="sessions" aria-selected="false">
-    Sesiones <span id="tabSessBadge" class="tab-badge">0</span>
-  </button>
-  <button type="button" role="tab" class="mobile-tab active" data-tab="detail" aria-selected="true">
-    Detalle
-  </button>
-  <button type="button" role="tab" class="mobile-tab" data-tab="global" aria-selected="false">
-    Tools & Global
-  </button>
-</nav>
+<div class="app-shell">
+  <!-- PANEL IZQUIERDO DE NAVEGACIÓN -->
+  <aside class="sidebar" aria-label="Navegación de vistas">
+    <div>
+      <div class="side-label">Vistas</div>
+      <nav class="side-nav" role="tablist" aria-label="Secciones del monitor">
+        <button type="button" role="tab" class="side-btn active" data-view="dashboard" aria-selected="true">
+          <span class="side-icon" aria-hidden="true">D</span>
+          <span class="side-btn-text">
+            <span>Dashboard</span>
+            <span class="side-btn-sub">Mes / Semana y Modelos</span>
+          </span>
+        </button>
+        <button type="button" role="tab" class="side-btn" data-view="detail" aria-selected="false">
+          <span class="side-icon" aria-hidden="true">2</span>
+          <span class="side-btn-text">
+            <span>Detalle de Sesión</span>
+            <span class="side-btn-sub">Pasos, Skills y Gráfica</span>
+          </span>
+        </button>
+        <button type="button" role="tab" class="side-btn" data-view="global" aria-selected="false">
+          <span class="side-icon" aria-hidden="true">3</span>
+          <span class="side-btn-text">
+            <span>Tools &amp; Global</span>
+            <span class="side-btn-sub">Tools y Ranking</span>
+          </span>
+        </button>
+      </nav>
+    </div>
 
-<main class="layout" id="mainLayout" data-active-tab="detail">
-  <!-- IZQUIERDA: SESIONES REALES -->
-  <section class="col col-sessions" aria-label="Sesiones">
-    <div class="col-h">
-      <span class="col-h-title">
-        <span class="col-num">1</span>
-        Sesiones (<span id="sessCount">0</span>/<span id="sessTotalAvailable">0</span>)
-      </span>
-      <span class="col-h-controls">
-        <select id="selLimit" title="Cantidad de sesiones a cargar" style="padding:3px 6px;font-size:11px;">
-          <option value="40">40</option>
-          <option value="100">100</option>
-          <option value="200" selected>200</option>
-          <option value="all">Todas</option>
-        </select>
-        <span id="lastPoll" style="font-size:11px;color:var(--mu);font-weight:400;font-family:var(--font-mono);">-</span>
-      </span>
+    <div class="side-card" id="sideActiveSession">
+      <div class="side-card-title">Sesión seleccionada</div>
+      <div class="side-card-prompt" id="sideSessPrompt">Cargando sesiones…</div>
+      <div class="side-card-meta">
+        <span id="sideSessId">-</span>
+        <span id="sideSessTokens" style="color:var(--tx);font-weight:700;">-</span>
+      </div>
+      <span id="sideSessModel" class="tag ac" style="align-self:flex-start;">-</span>
     </div>
-    <div class="scroll">
-      <input id="txtFilter" type="search" placeholder="Filtrar por prompt, skill, modelo o ID..." aria-label="Filtrar sesiones">
-      <div id="sessList" class="sess-list"></div>
-    </div>
-  </section>
+  </aside>
 
-  <!-- CENTRO: DETALLE EN TIEMPO REAL -->
-  <section class="col col-detail" aria-label="Detalle de sesión">
-    <div class="col-h">
-      <span class="col-h-title">
-        <span class="col-num">2</span>
-        <span id="detailTitle">Detalle de Sesión</span>
-      </span>
-      <span id="detailModels" class="tag ac">-</span>
-    </div>
-    <div class="scroll">
-      <div class="kpi-bar">
-        <div class="kpi" style="--kpi-accent:var(--ac)"><div class="k">Input Tokens</div><div id="kIn" class="v">-</div><div id="kInSub" class="s">Contexto + historial</div></div>
-        <div class="kpi" style="--kpi-accent:var(--cyan)"><div class="k">Cache Read</div><div id="kCache" class="v" style="color:var(--cyan)">-</div><div class="s">Reutilizado</div></div>
-        <div class="kpi" style="--kpi-accent:var(--ok)"><div class="k">Output Tokens</div><div id="kOut" class="v" style="color:var(--ok)">-</div><div class="s">Generado</div></div>
-        <div class="kpi" style="--kpi-accent:var(--ac)"><div class="k">Total (In + Out)</div><div id="kTot" class="v" style="color:var(--ac)">-</div><div id="kSteps" class="s">-</div></div>
-        <div class="kpi" style="--kpi-accent:var(--purp)"><div class="k">Total c/ Caché</div><div id="kTotCache" class="v" style="color:var(--purp)">-</div><div class="s">In + Cache + Out</div></div>
+  <!-- ÁREA PRINCIPAL -->
+  <main class="main-area">
+    <!-- VISTA 1 (INICIAL): DASHBOARD GENERAL -->
+    <section class="view-panel active" id="view-dashboard" role="tabpanel" aria-label="Dashboard General">
+      <div class="col-h">
+        <span class="col-h-title">
+          <span class="col-num">D</span>
+          <span>Dashboard General de Consumo</span>
+        </span>
+        <span class="col-h-controls">
+          <select id="selDashLimit" title="Alcance de sesiones para el dashboard" style="padding:4px 8px;font-size:11.5px;">
+            <option value="all" selected>Todas las sesiones</option>
+            <option value="200">Últimas 200</option>
+            <option value="100">Últimas 100</option>
+            <option value="40">Últimas 40</option>
+          </select>
+          <button id="btnRefreshModels" type="button" class="ghost" title="Consultar nuevamente la lista de modelos de Antigravity (agy models)">
+            ↻ Modelos
+          </button>
+          <span id="dashModelsSync" class="tag ac">-</span>
+        </span>
       </div>
 
-      <div class="sec">
-        <div class="sec-head">
-          <h3>Consumo por Paso LLM (Tiempo Real)</h3>
+      <div class="scroll">
+        <!-- KPIs GLOBALES -->
+        <div class="kpi-bar cols-6">
+          <div class="kpi" style="--kpi-accent:var(--ac)">
+            <div class="k">Total (In + Out)</div>
+            <div id="dTotInOut" class="v" style="color:var(--ac)">-</div>
+            <div id="dTotInOutSub" class="s">-</div>
+          </div>
+          <div class="kpi" style="--kpi-accent:var(--purp)">
+            <div class="k">Total c/ Caché</div>
+            <div id="dTotAll" class="v" style="color:var(--purp)">-</div>
+            <div id="dCachePct" class="s">-</div>
+          </div>
+          <div class="kpi" style="--kpi-accent:var(--cyan)">
+            <div class="k">Cache Read</div>
+            <div id="dTotCache" class="v" style="color:var(--cyan)">-</div>
+            <div class="s">Tokens reutilizados</div>
+          </div>
+          <div class="kpi" style="--kpi-accent:var(--ok)">
+            <div class="k">Sesiones</div>
+            <div id="dSessions" class="v">-</div>
+            <div id="dLlmSteps" class="s">-</div>
+          </div>
+          <div class="kpi" style="--kpi-accent:var(--ac)">
+            <div class="k">Modelo Principal</div>
+            <div id="dTopModel" class="v" style="font-size:13.5px;white-space:normal;line-height:1.2;">-</div>
+            <div id="dTopModelSub" class="s">-</div>
+          </div>
+          <div class="kpi" style="--kpi-accent:var(--warn)">
+            <div class="k">Modelos agy</div>
+            <div id="dModelsCount" class="v" style="color:var(--warn)">-</div>
+            <div id="dModelsActiveSub" class="s">-</div>
+          </div>
         </div>
-        <div class="chart-box">
-          <svg id="stepChart" viewBox="0 0 640 200" preserveAspectRatio="xMidYMid meet"></svg>
-          <div class="legend">
-            <span class="legend-item"><span class="swatch" style="background:var(--ac)"></span>Input</span>
-            <span class="legend-item"><span class="swatch" style="background:var(--cyan)"></span>Cache Read</span>
-            <span class="legend-item"><span class="swatch" style="background:var(--ok)"></span>Output</span>
+
+        <!-- GRÁFICA POR MES / SEMANA -->
+        <div class="sec">
+          <div class="sec-head">
+            <h3>Consumo por Mes / Semana</h3>
+            <div class="sec-controls">
+              <div class="seg" role="group" aria-label="Granularidad de período">
+                <button type="button" class="active" data-dash-gran="month">Por Mes</button>
+                <button type="button" data-dash-gran="week">Por Semana</button>
+              </div>
+              <div class="seg" role="group" aria-label="Métrica del gráfico">
+                <button type="button" class="active" data-dash-metric="inout">In + Out</button>
+                <button type="button" data-dash-metric="total">c/ Caché</button>
+                <button type="button" data-dash-metric="stacked">Desglosado</button>
+              </div>
+            </div>
+          </div>
+          <div class="chart-box">
+            <svg id="periodChart" viewBox="0 0 820 260" preserveAspectRatio="xMidYMid meet"></svg>
+            <div class="chart-footer">
+              <div class="legend" id="periodLegend"></div>
+              <div id="periodStats" style="font-family:var(--font-mono);font-size:11px;color:var(--mu);"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- FILA MEDIA: SESIONES POR PERÍODO + DISTRIBUCIÓN INPUT/CACHE/OUTPUT -->
+        <div class="dash-grid-2">
+          <div class="sec">
+            <div class="sec-head">
+              <h3>Sesiones Activas por Período</h3>
+              <span id="sessPeriodTag" class="tag">-</span>
+            </div>
+            <div class="chart-box">
+              <svg id="sessPeriodChart" viewBox="0 0 460 190" preserveAspectRatio="xMidYMid meet"></svg>
+            </div>
+          </div>
+
+          <div class="sec">
+            <div class="sec-head">
+              <h3>Distribución Global de Tokens</h3>
+              <span class="tag purp">In / Cache / Out</span>
+            </div>
+            <div class="chart-box" style="display:flex;align-items:center;flex:1;">
+              <div class="donut-wrap" style="width:100%;">
+                <svg id="distDonut" class="donut-svg" viewBox="0 0 180 180"></svg>
+                <div class="donut-legend" id="distLegend"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONSUMO POR MODELO DE ANTIGRAVITY DISPONIBLE -->
+        <div class="sec">
+          <div class="sec-head">
+            <h3>Consumo por Modelo de Antigravity</h3>
+            <div class="sec-controls">
+              <div class="seg" role="group" aria-label="Agrupar modelos">
+                <button type="button" class="active" data-model-group="exact">Por Modelo</button>
+                <button type="button" data-model-group="family">Por Familia</button>
+              </div>
+              <div class="seg" role="group" aria-label="Métrica por modelo">
+                <button type="button" class="active" data-model-metric="totalTokens">In + Out</button>
+                <button type="button" data-model-metric="totalWithCacheTokens">c/ Caché</button>
+              </div>
+              <label class="check-pill" title="Incluir modelos listados por agy models que todavía tienen 0 tokens">
+                <input id="chkShowZeroModels" type="checkbox" checked>
+                Mostrar sin uso
+              </label>
+            </div>
+          </div>
+          <div class="sec-desc">
+            Lista dinámica obtenida de <code>agy models</code> combinada con el historial real en <code>transcript.jsonl</code>. Si Antigravity actualiza, renombra o retira modelos, los nuevos aparecen automáticamente y los anteriores se conservan como <span class="tag warn" style="font-size:10px;padding:0 5px;">Histórico</span>.
+          </div>
+
+          <div class="chart-box">
+            <div id="modelBars" class="hbar-list"></div>
+          </div>
+
+          <div class="table-wrap med">
+            <table class="tbl models-tbl" data-table="dashModels">
+              <thead>
+                <tr>
+                  <th data-sort="label">Modelo</th>
+                  <th data-sort="family">Familia</th>
+                  <th data-sort="available">Estado</th>
+                  <th class="num" data-sort="sessions">Sesiones</th>
+                  <th class="num" data-sort="llmSteps">Pasos</th>
+                  <th class="num" data-sort="inputTokens">Input</th>
+                  <th class="num" data-sort="cacheReadTokens">Cache</th>
+                  <th class="num" data-sort="outputTokens">Output</th>
+                  <th class="num" data-sort="totalTokens">In + Out</th>
+                  <th class="num" data-sort="totalWithCacheTokens">c/ Caché</th>
+                  <th class="num" data-sort="pct">%</th>
+                </tr>
+              </thead>
+              <tbody id="dashModelsBody"></tbody>
+            </table>
           </div>
         </div>
       </div>
+    </section>
 
-      <div class="sec">
-        <div class="sec-head">
-          <h3>Skills usadas y consumo</h3>
+    <!-- VISTA 2 (BLOQUE 2): DETALLE EN TIEMPO REAL -->
+    <section class="view-panel" id="view-detail" role="tabpanel" aria-label="Detalle de sesión">
+      <div class="col-h">
+        <span class="col-h-title">
+          <span class="col-num">2</span>
+          <span id="detailTitle">Detalle de Sesión</span>
+        </span>
+        <span id="detailModels" class="tag ac">-</span>
+      </div>
+      <div class="scroll">
+        <div class="kpi-bar">
+          <div class="kpi" style="--kpi-accent:var(--ac)"><div class="k">Input Tokens</div><div id="kIn" class="v">-</div><div id="kInSub" class="s">Contexto + historial</div></div>
+          <div class="kpi" style="--kpi-accent:var(--cyan)"><div class="k">Cache Read</div><div id="kCache" class="v" style="color:var(--cyan)">-</div><div class="s">Reutilizado</div></div>
+          <div class="kpi" style="--kpi-accent:var(--ok)"><div class="k">Output Tokens</div><div id="kOut" class="v" style="color:var(--ok)">-</div><div class="s">Generado</div></div>
+          <div class="kpi" style="--kpi-accent:var(--ac)"><div class="k">Total (In + Out)</div><div id="kTot" class="v" style="color:var(--ac)">-</div><div id="kSteps" class="s">-</div></div>
+          <div class="kpi" style="--kpi-accent:var(--purp)"><div class="k">Total c/ Caché</div><div id="kTotCache" class="v" style="color:var(--purp)">-</div><div class="s">In + Cache + Out</div></div>
         </div>
-        <div class="sec-desc">Tokens (In+Out) prorrateados entre las skills de cada paso (evita doble conteo) + estimación de <code>SKILL.md</code> / scripts (<code>~chars/4</code>).</div>
-        <div class="table-wrap">
-          <table class="tbl" data-table="skills">
-            <thead>
-              <tr>
-                <th data-sort="name">Skill</th>
-                <th class="num" data-sort="calls">Llamadas</th>
-                <th class="num" data-sort="stepsCount">Pasos</th>
-                <th class="num" data-sort="allocatedTokens">Tokens (prorrat.)</th>
-                <th class="num" data-sort="injectedTokensEst">~Inyectado</th>
-              </tr>
-            </thead>
-            <tbody id="skillsBody"></tbody>
-          </table>
+
+        <div class="sec">
+          <div class="sec-head">
+            <h3>Consumo por Paso LLM (Tiempo Real)</h3>
+          </div>
+          <div class="chart-box">
+            <svg id="stepChart" viewBox="0 0 640 200" preserveAspectRatio="xMidYMid meet"></svg>
+            <div class="chart-footer">
+              <div class="legend">
+                <span class="legend-item"><span class="swatch" style="background:var(--ac)"></span>Input</span>
+                <span class="legend-item"><span class="swatch" style="background:var(--cyan)"></span>Cache Read</span>
+                <span class="legend-item"><span class="swatch" style="background:var(--ok)"></span>Output</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-head">
+            <h3>Skills usadas y consumo</h3>
+          </div>
+          <div class="sec-desc">Tokens (In+Out) prorrateados entre las skills de cada paso (evita doble conteo) + estimación de <code>SKILL.md</code> / scripts (<code>~chars/4</code>).</div>
+          <div class="table-wrap">
+            <table class="tbl" data-table="skills">
+              <thead>
+                <tr>
+                  <th data-sort="name">Skill</th>
+                  <th class="num" data-sort="calls">Llamadas</th>
+                  <th class="num" data-sort="stepsCount">Pasos</th>
+                  <th class="num" data-sort="allocatedTokens">Tokens (prorrat.)</th>
+                  <th class="num" data-sort="injectedTokensEst">~Inyectado</th>
+                </tr>
+              </thead>
+              <tbody id="skillsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-head">
+            <h3>Pasos registrados en <code>transcript.jsonl</code></h3>
+          </div>
+          <div class="table-wrap tall">
+            <table class="tbl steps-tbl" data-table="steps">
+              <thead>
+                <tr>
+                  <th data-sort="stepIndex">#</th>
+                  <th data-sort="type">Tipo / Modelo</th>
+                  <th class="num" data-sort="inputTokens">Input</th>
+                  <th class="num" data-sort="cacheReadTokens">Cache</th>
+                  <th class="num" data-sort="outputTokens">Output</th>
+                  <th data-sort="tools">Tools / Resumen</th>
+                </tr>
+              </thead>
+              <tbody id="stepsBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
+    </section>
 
-      <div class="sec">
-        <div class="sec-head">
-          <h3>Pasos registrados en <code>transcript.jsonl</code></h3>
+    <!-- VISTA 3 (BLOQUE 3): TOKENS POR TOOLS + RESUMEN GLOBAL -->
+    <section class="view-panel" id="view-global" role="tabpanel" aria-label="Tools y resumen global">
+      <div class="col-h">
+        <span class="col-h-title">
+          <span class="col-num">3</span>
+          <span>Tools y Resumen Global</span>
+        </span>
+        <span class="tag purp">Sesión + Histórico</span>
+      </div>
+      <div class="scroll">
+        <div class="sec">
+          <div class="sec-head">
+            <h3>Tokens consumidos por Tools (Sesión)</h3>
+          </div>
+          <div class="sec-desc">Tokens (In+Out) prorrateados entre las tools de cada paso (evita doble conteo) + estimación de salida devuelta (<code>~chars/4</code>).</div>
+          <div class="table-wrap med">
+            <table class="tbl" data-table="tools">
+              <thead>
+                <tr>
+                  <th data-sort="name">Tool</th>
+                  <th class="num" data-sort="calls">Usos</th>
+                  <th class="num" data-sort="stepsCount">Pasos</th>
+                  <th class="num" data-sort="allocatedTokens">Tokens (prorrat.)</th>
+                  <th class="num" data-sort="injectedTokensEst">~Salida</th>
+                </tr>
+              </thead>
+              <tbody id="toolsBody"></tbody>
+            </table>
+          </div>
         </div>
-        <div class="table-wrap tall">
-          <table class="tbl steps-tbl" data-table="steps">
-            <thead>
-              <tr>
-                <th data-sort="stepIndex">#</th>
-                <th data-sort="type">Tipo / Modelo</th>
-                <th class="num" data-sort="inputTokens">Input</th>
-                <th class="num" data-sort="cacheReadTokens">Cache</th>
-                <th class="num" data-sort="outputTokens">Output</th>
-                <th data-sort="tools">Tools / Resumen</th>
-              </tr>
-            </thead>
-            <tbody id="stepsBody"></tbody>
-          </table>
+
+        <div class="sec">
+          <div class="sec-head">
+            <h3>Skills más usadas (sesiones cargadas)</h3>
+          </div>
+          <div class="table-wrap">
+            <table class="tbl" data-table="globalSkills">
+              <thead>
+                <tr>
+                  <th data-sort="name">Skill</th>
+                  <th class="num" data-sort="sessions">Sesiones</th>
+                  <th class="num" data-sort="calls">Llamadas</th>
+                  <th class="num" data-sort="allocatedTokens">Tokens (prorrat.)</th>
+                </tr>
+              </thead>
+              <tbody id="globalSkillsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-head">
+            <h3>Resumen de Sesiones Cargadas</h3>
+          </div>
+          <div id="globalStats" class="sec-desc">Cargando...</div>
+          <div class="table-wrap">
+            <table class="tbl" data-table="topSessions">
+              <thead>
+                <tr>
+                  <th data-sort="firstPrompt">Sesión</th>
+                  <th data-sort="model">Modelo</th>
+                  <th class="num" data-sort="totalTokens">In+Out</th>
+                  <th class="num" data-sort="totalWithCacheTokens">c/ Caché</th>
+                  <th class="num" data-sort="llmSteps">Pasos</th>
+                </tr>
+              </thead>
+              <tbody id="topBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </main>
+</div>
 
-  <!-- DERECHA: TOKENS POR TOOLS + RESUMEN GLOBAL -->
-  <section class="col col-global" aria-label="Tools y resumen global">
-    <div class="col-h">
-      <span class="col-h-title">
-        <span class="col-num">3</span>
-        Tools y Resumen Global
-      </span>
-      <span class="tag purp">Sesión + Histórico</span>
-    </div>
-    <div class="scroll">
-      <div class="sec">
-        <div class="sec-head">
-          <h3>Tokens consumidos por Tools (Sesión)</h3>
-        </div>
-        <div class="sec-desc">Tokens (In+Out) prorrateados entre las tools de cada paso (evita doble conteo) + estimación de salida devuelta (<code>~chars/4</code>).</div>
-        <div class="table-wrap med">
-          <table class="tbl" data-table="tools">
-            <thead>
-              <tr>
-                <th data-sort="name">Tool</th>
-                <th class="num" data-sort="calls">Usos</th>
-                <th class="num" data-sort="stepsCount">Pasos</th>
-                <th class="num" data-sort="allocatedTokens">Tokens (prorrat.)</th>
-                <th class="num" data-sort="injectedTokensEst">~Salida</th>
-              </tr>
-            </thead>
-            <tbody id="toolsBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="sec">
-        <div class="sec-head">
-          <h3>Skills más usadas (sesiones cargadas)</h3>
-        </div>
-        <div class="table-wrap">
-          <table class="tbl" data-table="globalSkills">
-            <thead>
-              <tr>
-                <th data-sort="name">Skill</th>
-                <th class="num" data-sort="sessions">Sesiones</th>
-                <th class="num" data-sort="calls">Llamadas</th>
-                <th class="num" data-sort="allocatedTokens">Tokens (prorrat.)</th>
-              </tr>
-            </thead>
-            <tbody id="globalSkillsBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="sec sec-wide">
-        <div class="sec-head">
-          <h3>Resumen de Sesiones Cargadas</h3>
-        </div>
-        <div id="globalStats" class="sec-desc">Cargando...</div>
-        <div class="table-wrap">
-          <table class="tbl" data-table="topSessions">
-            <thead>
-              <tr>
-                <th data-sort="firstPrompt">Sesión</th>
-                <th data-sort="model">Modelo</th>
-                <th class="num" data-sort="totalTokens">In+Out</th>
-                <th class="num" data-sort="totalWithCacheTokens">c/ Caché</th>
-                <th class="num" data-sort="llmSteps">Pasos</th>
-              </tr>
-            </thead>
-            <tbody id="topBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </section>
-</main>
+<div id="chartTooltip" class="chart-tooltip" role="tooltip"></div>
 
 <script>
 (function () {
   'use strict';
+
+  const MODEL_PALETTE = [
+    '#6ea8fe', '#4ade80', '#c084fc', '#22d3ee',
+    '#fbbf24', '#f87171', '#818cf8', '#2dd4bf',
+    '#fb923c', '#f472b6', '#a3e635', '#60a5fa'
+  ];
 
   const state = {
     sessions: [],
@@ -1021,17 +1583,37 @@
     limit: '200',
     selectedId: null,
     currentDetail: null,
+    dashboard: null,
+    dashLimit: 'all',
+    dashGranularity: 'month',
+    dashMetric: 'inout',
+    modelGroup: 'exact',
+    modelMetric: 'totalTokens',
+    showZeroModels: true,
+    activeView: 'dashboard',
+    sessionsMenuOpen: false,
     live: true,
     timer: null,
+    lastDashFetchMs: 0,
     filter: '',
-    activeTab: 'detail',
     sort: {
       skills: { key: 'allocatedTokens', dir: 'desc' },
       steps: { key: 'stepIndex', dir: 'asc' },
       tools: { key: 'allocatedTokens', dir: 'desc' },
       globalSkills: { key: 'allocatedTokens', dir: 'desc' },
-      topSessions: { key: 'totalTokens', dir: 'desc' }
+      topSessions: { key: 'totalTokens', dir: 'desc' },
+      dashModels: { key: 'totalTokens', dir: 'desc' }
     }
+  };
+
+  const $ = id => document.getElementById(id);
+  const fmt = n => Number(n || 0).toLocaleString('es-AR');
+  const fmtCompact = n => {
+    const v = Number(n || 0);
+    if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+    if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+    if (v >= 1e3) return `${(v / 1e3).toFixed(1)}k`;
+    return String(v);
   };
 
   function sortRows(rows, tableKey, getters) {
@@ -1044,6 +1626,9 @@
       const vb = getVal(b);
       if (typeof va === 'number' && typeof vb === 'number') {
         return (va - vb) * mul;
+      }
+      if (typeof va === 'boolean' && typeof vb === 'boolean') {
+        return (Number(va) - Number(vb)) * mul;
       }
       return String(va ?? '').localeCompare(String(vb ?? ''), 'es', { numeric: true }) * mul;
     });
@@ -1064,24 +1649,32 @@
     });
   }
 
-  const $ = id => document.getElementById(id);
-  const fmt = n => Number(n || 0).toLocaleString('es-AR');
-
   function syncHeaderHeight() {
     const h = $('appHeader').getBoundingClientRect().height;
     document.documentElement.style.setProperty('--header-h', `${Math.ceil(h)}px`);
   }
 
-  function setMobileTab(tab) {
-    state.activeTab = tab;
-    $('mainLayout').dataset.activeTab = tab;
-    document.querySelectorAll('.mobile-tab').forEach(btn => {
-      const active = btn.dataset.tab === tab;
+  function setView(view) {
+    state.activeView = view;
+    document.querySelectorAll('.side-btn').forEach(btn => {
+      const active = btn.dataset.view === view;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    if (window.matchMedia('(max-width: 960px)').matches) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.querySelectorAll('.view-panel').forEach(panel => {
+      panel.classList.toggle('active', panel.id === `view-${view}`);
+    });
+    if (view === 'dashboard' && !state.dashboard) {
+      fetchDashboard();
+    }
+  }
+
+  function setSessionsMenu(open) {
+    state.sessionsMenuOpen = open;
+    $('sessionsDropdown').classList.toggle('open', open);
+    $('btnSessionsToggle').setAttribute('aria-expanded', String(open));
+    if (open) {
+      setTimeout(() => $('txtFilter').focus(), 40);
     }
   }
 
@@ -1108,6 +1701,29 @@
     syncHeaderHeight();
   }
 
+  /* TOOLTIP HELPERS */
+  const tooltipEl = $('chartTooltip');
+  function showTooltip(evt, html) {
+    tooltipEl.innerHTML = html;
+    tooltipEl.style.display = 'block';
+    const rect = tooltipEl.getBoundingClientRect();
+    let x = evt.clientX + 14;
+    let y = evt.clientY - rect.height - 10;
+    if (x + rect.width > window.innerWidth - 10) x = evt.clientX - rect.width - 14;
+    if (y < 10) y = evt.clientY + 14;
+    tooltipEl.style.left = `${Math.max(8, x)}px`;
+    tooltipEl.style.top = `${Math.max(8, y)}px`;
+  }
+  function hideTooltip() {
+    tooltipEl.style.display = 'none';
+  }
+  function bindSvgTooltips(svg) {
+    svg.querySelectorAll('[data-tt]').forEach(el => {
+      el.addEventListener('mousemove', e => showTooltip(e, el.dataset.tt));
+      el.addEventListener('mouseleave', hideTooltip);
+    });
+  }
+
   async function fetchSessions() {
     try {
       const res = await fetch(`/api/sessions?limit=${encodeURIComponent(state.limit)}`, { cache: 'no-store' });
@@ -1122,6 +1738,7 @@
       $('lastPoll').textContent = new Date().toLocaleTimeString();
       renderSessions();
       renderGlobal();
+      updateSideActiveCard();
       if (state.selectedId) {
         await fetchDetail(state.selectedId);
       }
@@ -1137,9 +1754,46 @@
       const detail = await res.json();
       state.currentDetail = detail;
       renderDetail(detail);
+      updateSideActiveCard();
     } catch {
       // ignore transient errors
     }
+  }
+
+  async function fetchDashboard({ refreshModels = false } = {}) {
+    try {
+      const qs = new URLSearchParams({
+        granularity: state.dashGranularity,
+        limit: state.dashLimit
+      });
+      if (refreshModels) qs.set('refreshModels', '1');
+      const res = await fetch(`/api/dashboard?${qs.toString()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      state.dashboard = await res.json();
+      state.lastDashFetchMs = Date.now();
+      renderDashboard();
+    } catch {
+      // Handled by offline banner from fetchSessions
+    }
+  }
+
+  function updateSideActiveCard() {
+    const d = state.currentDetail;
+    const s = state.sessions.find(x => x.id === state.selectedId);
+    const item = d || s;
+    if (!item) {
+      $('sideSessPrompt').textContent = 'Sin sesión seleccionada';
+      $('sideSessId').textContent = '-';
+      $('sideSessTokens').textContent = '-';
+      $('sideSessModel').textContent = '-';
+      return;
+    }
+    $('sideSessPrompt').textContent = item.firstPrompt || '(Sin prompt)';
+    $('sideSessId').textContent = `#${item.id.slice(0, 8)}`;
+    $('sideSessTokens').textContent = `${fmtCompact(item.totalTokens)} tok`;
+    const m = (item.models && item.models[0]) || 'sin modelo';
+    $('sideSessModel').textContent = m;
+    $('sideSessModel').title = (item.models || []).join(', ');
   }
 
   function renderSessions() {
@@ -1152,9 +1806,10 @@
         || s.models.join(',').toLowerCase().includes(q)
         || skillNames.toLowerCase().includes(q);
     });
+    const avail = state.totalAvailableSessions || state.sessions.length;
     $('sessCount').textContent = String(list.length);
-    $('sessTotalAvailable').textContent = String(state.totalAvailableSessions || state.sessions.length);
-    $('tabSessBadge').textContent = String(list.length);
+    $('sessTotalAvailable').textContent = String(avail);
+    $('btnSessBadge').textContent = `${state.sessions.length}/${avail}`;
 
     const box = $('sessList');
     box.innerHTML = '';
@@ -1184,15 +1839,381 @@
       btn.addEventListener('click', () => {
         state.selectedId = s.id;
         renderSessions();
+        updateSideActiveCard();
         fetchDetail(s.id);
-        if (window.matchMedia('(max-width: 960px)').matches) {
-          setMobileTab('detail');
-        }
+        setSessionsMenu(false);
+        setView('detail');
       });
       box.appendChild(btn);
     }
   }
 
+  /* =========================================================
+     DASHBOARD GENERAL RENDERING
+     ========================================================= */
+  function renderDashboard() {
+    const d = state.dashboard;
+    if (!d) return;
+    const t = d.totals || {};
+    const totInOut = Number(t.totalTokens) || 0;
+    const totCache = Number(t.cacheReadTokens) || 0;
+    const totAll = Number(t.totalWithCacheTokens) || 0;
+    const cachePct = totAll > 0 ? Math.round((totCache / totAll) * 100) : 0;
+
+    $('dTotInOut').textContent = fmtCompact(totInOut);
+    $('dTotInOut').title = fmt(totInOut);
+    $('dTotInOutSub').textContent = `In ${fmtCompact(t.inputTokens)} · Out ${fmtCompact(t.outputTokens)}`;
+
+    $('dTotAll').textContent = fmtCompact(totAll);
+    $('dTotAll').title = fmt(totAll);
+    $('dCachePct').textContent = `${cachePct}% reutilizado vía caché`;
+
+    $('dTotCache').textContent = fmtCompact(totCache);
+    $('dTotCache').title = fmt(totCache);
+
+    $('dSessions').textContent = `${d.sessionsAnalyzed} / ${d.totalAvailableSessions}`;
+    $('dLlmSteps').textContent = `${fmt(t.llmSteps)} pasos LLM`;
+
+    const allModels = d.models || [];
+    const activeModels = allModels.filter(m => m.totalTokens > 0 || m.totalWithCacheTokens > 0);
+    const availableCount = (d.availableModelsMeta && d.availableModelsMeta.count) || allModels.filter(m => m.available).length;
+    const topModel = activeModels[0];
+    $('dTopModel').textContent = topModel ? topModel.label : 'Sin datos';
+    $('dTopModel').title = topModel ? topModel.id : '';
+    $('dTopModelSub').textContent = topModel ? `${fmtCompact(topModel.totalTokens)} In+Out` : '-';
+
+    $('dModelsCount').textContent = String(availableCount);
+    $('dModelsActiveSub').textContent = `${activeModels.length} con consumo`;
+
+    const meta = d.availableModelsMeta || {};
+    if (meta.updatedAt) {
+      const tagText = meta.source === 'agy-cli'
+        ? `agy models · ${new Date(meta.updatedAt).toLocaleTimeString()}`
+        : `caché · ${new Date(meta.updatedAt).toLocaleTimeString()}`;
+      $('dashModelsSync').textContent = tagText;
+      $('dashModelsSync').className = 'tag ok';
+    } else if (meta.error) {
+      $('dashModelsSync').textContent = 'solo historial';
+      $('dashModelsSync').className = 'tag warn';
+      $('dashModelsSync').title = meta.error;
+    } else {
+      $('dashModelsSync').textContent = '-';
+      $('dashModelsSync').className = 'tag ac';
+    }
+
+    renderPeriodChart(d.periods || []);
+    renderSessPeriodChart(d.periods || []);
+    renderDistDonut(t);
+    renderDashboardModels(allModels);
+    updateSortHeaders();
+  }
+
+  function renderPeriodChart(periods) {
+    const svg = $('periodChart');
+    const legend = $('periodLegend');
+    const stats = $('periodStats');
+    const metric = state.dashMetric;
+    const isWeek = state.dashGranularity === 'week';
+
+    if (!periods || periods.length === 0) {
+      svg.innerHTML = '<text x="410" y="130" text-anchor="middle" fill="#8c98b1" font-size="13">Sin datos con fecha en el alcance seleccionado</text>';
+      legend.innerHTML = '';
+      stats.textContent = '';
+      return;
+    }
+
+    const W = 820, H = 260, padL = 62, padR = 18, padT = 18, padB = 42;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const getVal = p => metric === 'total' ? p.totalWithCacheTokens : metric === 'inout' ? p.totalTokens : (p.inputTokens + p.cacheReadTokens + p.outputTokens);
+    const maxVal = Math.max(100, ...periods.map(getVal));
+    const midVal = Math.round(maxVal / 2);
+    const midY = padT + plotH / 2;
+    const stepX = plotW / periods.length;
+    const barW = Math.max(8, Math.min(48, Math.floor(stepX * 0.64)));
+
+    let html = `
+      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="#1d2536" stroke-dasharray="3 3"/>
+      <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="#1d2536" stroke-dasharray="3 3"/>
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#27324a"/>
+      <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#27324a"/>
+      <text x="${padL - 8}" y="${padT + 4}" text-anchor="end" fill="#8c98b1" font-size="10" font-family="ui-monospace,monospace">${fmtCompact(maxVal)}</text>
+      <text x="${padL - 8}" y="${midY + 4}" text-anchor="end" fill="#66738e" font-size="10" font-family="ui-monospace,monospace">${fmtCompact(midVal)}</text>
+      <text x="${padL - 8}" y="${H - padB + 4}" text-anchor="end" fill="#8c98b1" font-size="10" font-family="ui-monospace,monospace">0</text>
+    `;
+
+    const maxLabels = 12;
+    const labelStride = Math.max(1, Math.ceil(periods.length / maxLabels));
+
+    periods.forEach((p, idx) => {
+      const x = padL + idx * stepX + (stepX - barW) / 2;
+      const tt = esc(`
+        <strong class="tt-head">${p.label}${p.range ? ` (${p.range})` : ''}</strong>
+        <div class="tt-row"><span>Input:</span><span>${fmt(p.inputTokens)}</span></div>
+        <div class="tt-row"><span>Cache:</span><span style="color:#22d3ee">${fmt(p.cacheReadTokens)}</span></div>
+        <div class="tt-row"><span>Output:</span><span style="color:#4ade80">${fmt(p.outputTokens)}</span></div>
+        <div class="tt-row" style="border-top:1px solid #232c40;margin-top:3px;padding-top:3px;"><span>In + Out:</span><strong>${fmt(p.totalTokens)}</strong></div>
+        <div class="tt-row"><span>c/ Caché:</span><span style="color:#c084fc">${fmt(p.totalWithCacheTokens)}</span></div>
+        <div class="tt-row"><span>Sesiones:</span><span>${p.sessions} (${p.llmSteps} pasos)</span></div>
+      `);
+
+      if (metric === 'stacked') {
+        const hIn = (p.inputTokens / maxVal) * plotH;
+        const hCache = (p.cacheReadTokens / maxVal) * plotH;
+        const hOut = (p.outputTokens / maxVal) * plotH;
+        let y = H - padB;
+        if (hIn > 0) {
+          y -= hIn;
+          html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hIn.toFixed(1)}" rx="1.5" fill="#6ea8fe" data-tt="${tt}"/>`;
+        }
+        if (hCache > 0) {
+          y -= hCache;
+          html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hCache.toFixed(1)}" rx="1.5" fill="#22d3ee" data-tt="${tt}"/>`;
+        }
+        if (hOut > 0) {
+          y -= hOut;
+          html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hOut.toFixed(1)}" rx="1.5" fill="#4ade80" data-tt="${tt}"/>`;
+        }
+      } else {
+        const val = getVal(p);
+        const h = (val / maxVal) * plotH;
+        const y = H - padB - h;
+        const fill = metric === 'total' ? '#c084fc' : '#6ea8fe';
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${Math.max(h, val > 0 ? 2 : 0).toFixed(1)}" rx="3" fill="${fill}" opacity="0.92" data-tt="${tt}"/>`;
+      }
+
+      if (idx % labelStride === 0 || idx === periods.length - 1) {
+        const shortLbl = isWeek ? p.label.replace(/\s·\s\d{4}$/, '') : p.label;
+        html += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 22}" text-anchor="middle" fill="#8c98b1" font-size="9.5" font-family="ui-monospace,monospace">${esc(shortLbl)}</text>`;
+        if (isWeek && p.range) {
+          html += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 9}" text-anchor="middle" fill="#66738e" font-size="8.5" font-family="ui-monospace,monospace">${esc(p.range)}</text>`;
+        }
+      }
+    });
+
+    svg.innerHTML = html;
+    bindSvgTooltips(svg);
+
+    if (metric === 'stacked') {
+      legend.innerHTML = `
+        <span class="legend-item"><span class="swatch" style="background:var(--ac)"></span>Input</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--cyan)"></span>Cache Read</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--ok)"></span>Output</span>
+      `;
+    } else if (metric === 'total') {
+      legend.innerHTML = `<span class="legend-item"><span class="swatch" style="background:var(--purp)"></span>Total c/ Caché (In + Cache + Out)</span>`;
+    } else {
+      legend.innerHTML = `<span class="legend-item"><span class="swatch" style="background:var(--ac)"></span>Total In + Out</span>`;
+    }
+
+    const peak = periods.reduce((best, cur) => getVal(cur) > getVal(best) ? cur : best, periods[0]);
+    const avg = Math.round(periods.reduce((acc, p) => acc + getVal(p), 0) / periods.length);
+    stats.textContent = `${periods.length} ${isWeek ? 'semanas' : 'meses'} · Pico: ${peak.label} (${fmtCompact(getVal(peak))}) · Promedio: ${fmtCompact(avg)}`;
+  }
+
+  function renderSessPeriodChart(periods) {
+    const svg = $('sessPeriodChart');
+    const isWeek = state.dashGranularity === 'week';
+    $('sessPeriodTag').textContent = isWeek ? 'Por semana' : 'Por mes';
+
+    if (!periods || periods.length === 0) {
+      svg.innerHTML = '<text x="230" y="95" text-anchor="middle" fill="#8c98b1" font-size="12">Sin datos</text>';
+      return;
+    }
+
+    const W = 460, H = 190, padL = 36, padR = 12, padT = 14, padB = 28;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxS = Math.max(1, ...periods.map(p => p.sessions || 0));
+    const stepX = plotW / periods.length;
+    const barW = Math.max(6, Math.min(34, Math.floor(stepX * 0.65)));
+    const labelStride = Math.max(1, Math.ceil(periods.length / 8));
+
+    let html = `
+      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="#1d2536" stroke-dasharray="3 3"/>
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#27324a"/>
+      <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#27324a"/>
+      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" fill="#8c98b1" font-size="9.5" font-family="ui-monospace,monospace">${maxS}</text>
+      <text x="${padL - 6}" y="${H - padB + 4}" text-anchor="end" fill="#8c98b1" font-size="9.5" font-family="ui-monospace,monospace">0</text>
+    `;
+
+    periods.forEach((p, idx) => {
+      const x = padL + idx * stepX + (stepX - barW) / 2;
+      const h = ((p.sessions || 0) / maxS) * plotH;
+      const y = H - padB - h;
+      const tt = esc(`
+        <strong class="tt-head">${p.label}</strong>
+        <div class="tt-row"><span>Sesiones activas:</span><strong>${p.sessions}</strong></div>
+        <div class="tt-row"><span>Pasos LLM:</span><span>${fmt(p.llmSteps)}</span></div>
+      `);
+      html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${Math.max(h, p.sessions > 0 ? 2 : 0).toFixed(1)}" rx="2.5" fill="#4ade80" opacity="0.88" data-tt="${tt}"/>`;
+      if (idx % labelStride === 0 || idx === periods.length - 1) {
+        const shortLbl = isWeek ? p.label.replace(/\s·\s\d{4}$/, '') : p.label.replace(/\s\d{4}$/, '');
+        html += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#8c98b1" font-size="9" font-family="ui-monospace,monospace">${esc(shortLbl)}</text>`;
+      }
+    });
+
+    svg.innerHTML = html;
+    bindSvgTooltips(svg);
+  }
+
+  function renderDistDonut(totals) {
+    const svg = $('distDonut');
+    const legend = $('distLegend');
+    const inTok = Number(totals.inputTokens) || 0;
+    const cacheTok = Number(totals.cacheReadTokens) || 0;
+    const outTok = Number(totals.outputTokens) || 0;
+    const sum = inTok + cacheTok + outTok;
+
+    if (sum === 0) {
+      svg.innerHTML = '<circle cx="90" cy="90" r="64" fill="none" stroke="#232c40" stroke-width="24"/><text x="90" y="94" text-anchor="middle" fill="#8c98b1" font-size="11">Sin datos</text>';
+      legend.innerHTML = '';
+      return;
+    }
+
+    const r = 64;
+    const c = 2 * Math.PI * r;
+    const segs = [
+      { label: 'Input', val: inTok, color: '#6ea8fe' },
+      { label: 'Cache Read', val: cacheTok, color: '#22d3ee' },
+      { label: 'Output', val: outTok, color: '#4ade80' }
+    ];
+
+    let offset = 0;
+    let html = `<circle cx="90" cy="90" r="${r}" fill="none" stroke="#1b2233" stroke-width="24"/>`;
+    segs.forEach(s => {
+      if (s.val <= 0) return;
+      const len = (s.val / sum) * c;
+      const pct = ((s.val / sum) * 100).toFixed(1);
+      const tt = esc(`<strong class="tt-head">${s.label}</strong><div class="tt-row"><span>${fmt(s.val)}</span><span>(${pct}%)</span></div>`);
+      html += `<circle cx="90" cy="90" r="${r}" fill="none" stroke="${s.color}" stroke-width="24" stroke-dasharray="${len.toFixed(2)} ${(c - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 90 90)" data-tt="${tt}"/>`;
+      offset += len;
+    });
+    html += `
+      <text x="90" y="86" text-anchor="middle" fill="#edf2fc" font-size="15" font-weight="700" font-family="ui-monospace,monospace">${fmtCompact(sum)}</text>
+      <text x="90" y="102" text-anchor="middle" fill="#8c98b1" font-size="9.5">total tokens</text>
+    `;
+    svg.innerHTML = html;
+    bindSvgTooltips(svg);
+
+    legend.innerHTML = segs.map(s => {
+      const pct = ((s.val / sum) * 100).toFixed(1);
+      return `
+        <div class="donut-row">
+          <span class="lbl"><span class="swatch" style="background:${s.color}"></span>${s.label}</span>
+          <span class="val">${fmtCompact(s.val)} <span style="color:var(--mu);font-weight:400;">(${pct}%)</span></span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function getGroupedModels(rawModels) {
+    if (state.modelGroup !== 'family') return rawModels.map(m => ({ ...m }));
+    const famMap = new Map();
+    for (const m of rawModels) {
+      const key = m.family || m.label || m.id;
+      if (!famMap.has(key)) {
+        famMap.set(key, {
+          id: key,
+          label: key,
+          family: key,
+          available: m.available,
+          inputTokens: 0,
+          cacheReadTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          totalWithCacheTokens: 0,
+          llmSteps: 0,
+          sessions: 0
+        });
+      }
+      const f = famMap.get(key);
+      f.available = f.available || m.available;
+      f.inputTokens += m.inputTokens;
+      f.cacheReadTokens += m.cacheReadTokens;
+      f.outputTokens += m.outputTokens;
+      f.totalTokens += m.totalTokens;
+      f.totalWithCacheTokens += m.totalWithCacheTokens;
+      f.llmSteps += m.llmSteps;
+      f.sessions += m.sessions;
+    }
+    return Array.from(famMap.values());
+  }
+
+  function renderDashboardModels(rawModels) {
+    const metricKey = state.modelMetric;
+    let items = getGroupedModels(rawModels);
+    if (!state.showZeroModels) {
+      items = items.filter(m => m.totalTokens > 0 || m.totalWithCacheTokens > 0);
+    }
+    const grandTotal = items.reduce((a, m) => a + (m[metricKey] || 0), 0);
+    items = items.map(m => ({
+      ...m,
+      pct: grandTotal > 0 ? ((m[metricKey] || 0) / grandTotal) * 100 : 0
+    }));
+
+    // Horizontal bars sorted descending by selected metric
+    const barSorted = [...items].sort((a, b) => (b[metricKey] || 0) - (a[metricKey] || 0) || Number(b.available) - Number(a.available) || a.label.localeCompare(b.label, 'es'));
+    const maxVal = Math.max(1, ...barSorted.map(m => m[metricKey] || 0));
+    const barsBox = $('modelBars');
+    if (barSorted.length === 0) {
+      barsBox.innerHTML = '<div style="color:var(--mu);text-align:center;padding:16px;font-size:12px;">Sin modelos para mostrar con los filtros actuales.</div>';
+    } else {
+      barsBox.innerHTML = barSorted.map((m, i) => {
+        const val = m[metricKey] || 0;
+        const wPct = maxVal > 0 ? (val / maxVal) * 100 : 0;
+        const color = MODEL_PALETTE[i % MODEL_PALETTE.length];
+        const statusCls = m.available ? 'avail' : 'legacy';
+        const statusTitle = m.available ? 'Disponible en agy models' : 'Histórico (no listado actualmente)';
+        return `
+          <div class="hbar-item" title="${esc(m.id)} — ${statusTitle}\nIn: ${fmt(m.inputTokens)} | Cache: ${fmt(m.cacheReadTokens)} | Out: ${fmt(m.outputTokens)}">
+            <div class="hbar-name">
+              <span class="status-dot ${statusCls}" title="${statusTitle}"></span>
+              <span class="nm">${esc(m.label)}</span>
+            </div>
+            <div class="hbar-track">
+              <div class="hbar-fill" style="width:${wPct.toFixed(2)}%;background:${color};opacity:${val > 0 ? 0.9 : 0.25};"></div>
+            </div>
+            <div class="hbar-val">${fmtCompact(val)}<span class="pct">${m.pct.toFixed(1)}%</span></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Table sorted by user-selected column
+    const sorted = sortRows(items, 'dashModels', {});
+    const tbody = $('dashModelsBody');
+    tbody.innerHTML = '';
+    if (sorted.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="11" class="empty-row">Sin modelos para mostrar.</td></tr>';
+      return;
+    }
+    for (const m of sorted) {
+      const tr = document.createElement('tr');
+      const badge = m.available
+        ? '<span class="tag ok">Disponible</span>'
+        : '<span class="tag warn">Histórico</span>';
+      tr.innerHTML = `
+        <td title="${esc(m.id)}"><strong>${esc(m.label)}</strong>${state.modelGroup === 'exact' && m.label !== m.id ? `<div style="font-size:10px;color:var(--mu-dim);font-family:var(--font-mono);">${esc(m.id)}</div>` : ''}</td>
+        <td><span class="tag">${esc(m.family)}</span></td>
+        <td>${badge}</td>
+        <td class="num">${m.sessions}</td>
+        <td class="num">${fmt(m.llmSteps)}</td>
+        <td class="num">${m.inputTokens ? fmt(m.inputTokens) : '-'}</td>
+        <td class="num" style="color:var(--cyan)">${m.cacheReadTokens ? fmt(m.cacheReadTokens) : '-'}</td>
+        <td class="num" style="color:var(--ok)">${m.outputTokens ? fmt(m.outputTokens) : '-'}</td>
+        <td class="num"><strong>${m.totalTokens ? fmt(m.totalTokens) : '-'}</strong></td>
+        <td class="num" style="color:var(--purp)">${m.totalWithCacheTokens ? fmt(m.totalWithCacheTokens) : '-'}</td>
+        <td class="num">${m.pct.toFixed(1)}%</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  /* =========================================================
+     VIEW 2 & 3 RENDERING
+     ========================================================= */
   function renderDetail(d) {
     $('detailTitle').textContent = `Sesión ${d.id.slice(0, 8)}…`;
     $('detailModels').textContent = d.models.join(', ') || 'sin llamadas LLM';
@@ -1307,19 +2328,25 @@
       const hIn = (s.inputTokens / maxVal) * plotH;
       const hCache = (s.cacheReadTokens / maxVal) * plotH;
       const hOut = (s.outputTokens / maxVal) * plotH;
+      const tt = esc(`
+        <strong class="tt-head">Paso #${s.stepIndex} (${s.model || '-'})</strong>
+        <div class="tt-row"><span>Input:</span><span>${fmt(s.inputTokens)}</span></div>
+        <div class="tt-row"><span>Cache:</span><span style="color:#22d3ee">${fmt(s.cacheReadTokens)}</span></div>
+        <div class="tt-row"><span>Output:</span><span style="color:#4ade80">${fmt(s.outputTokens)}</span></div>
+      `);
 
       let y = H - padB;
       if (hIn > 0) {
         y -= hIn;
-        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hIn.toFixed(1)}" rx="1.5" fill="#6ea8fe"><title>Paso ${s.stepIndex} Input: ${fmt(s.inputTokens)}</title></rect>`;
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hIn.toFixed(1)}" rx="1.5" fill="#6ea8fe" data-tt="${tt}"/>`;
       }
       if (hCache > 0) {
         y -= hCache;
-        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hCache.toFixed(1)}" rx="1.5" fill="#22d3ee"><title>Paso ${s.stepIndex} Cache: ${fmt(s.cacheReadTokens)}</title></rect>`;
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hCache.toFixed(1)}" rx="1.5" fill="#22d3ee" data-tt="${tt}"/>`;
       }
       if (hOut > 0) {
         y -= hOut;
-        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hOut.toFixed(1)}" rx="1.5" fill="#4ade80"><title>Paso ${s.stepIndex} Output: ${fmt(s.outputTokens)}</title></rect>`;
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hOut.toFixed(1)}" rx="1.5" fill="#4ade80" data-tt="${tt}"/>`;
       }
 
       if (llm.length <= 20 || idx % Math.ceil(llm.length / 12) === 0) {
@@ -1328,6 +2355,7 @@
     });
 
     svg.innerHTML = html;
+    bindSvgTooltips(svg);
   }
 
   function renderGlobal() {
@@ -1351,7 +2379,7 @@
     const top = sortRows(state.sessions, 'topSessions', {
       model: s => s.models[0] || '',
       totalWithCacheTokens: s => s.totalWithCacheTokens ?? (s.inputTokens + s.cacheReadTokens + s.outputTokens)
-    }).slice(0, 10);
+    }).slice(0, 15);
     const tbody = $('topBody');
     tbody.innerHTML = '';
     if (top.length === 0) {
@@ -1362,7 +2390,7 @@
         tr.style.cursor = 'pointer';
         const withCache = s.totalWithCacheTokens ?? (s.inputTokens + s.cacheReadTokens + s.outputTokens);
         tr.innerHTML = `
-          <td title="${esc(s.firstPrompt)}">${esc(s.firstPrompt.slice(0, 30))}${s.firstPrompt.length > 30 ? '…' : ''}</td>
+          <td title="${esc(s.firstPrompt)}">${esc(s.firstPrompt.slice(0, 38))}${s.firstPrompt.length > 38 ? '…' : ''}</td>
           <td><span class="tag">${esc((s.models[0] || '-').replace('gemini-', 'g-'))}</span></td>
           <td class="num"><strong>${fmt(s.totalTokens)}</strong></td>
           <td class="num" style="color:var(--purp)">${fmt(withCache)}</td>
@@ -1372,9 +2400,7 @@
           state.selectedId = s.id;
           renderSessions();
           fetchDetail(s.id);
-          if (window.matchMedia('(max-width: 960px)').matches) {
-            setMobileTab('detail');
-          }
+          setView('detail');
         });
         tbody.appendChild(tr);
       }
@@ -1398,7 +2424,7 @@
     if (sortedSkills.length === 0) {
       gSkillsBody.innerHTML = '<tr><td colspan="4" class="empty-row">Sin skills detectadas en las sesiones cargadas.</td></tr>';
     } else {
-      for (const sk of sortedSkills.slice(0, 10)) {
+      for (const sk of sortedSkills.slice(0, 12)) {
         const tr = document.createElement('tr');
         tr.style.cursor = 'pointer';
         tr.innerHTML = `
@@ -1411,9 +2437,7 @@
           $('txtFilter').value = sk.name;
           state.filter = sk.name;
           renderSessions();
-          if (window.matchMedia('(max-width: 960px)').matches) {
-            setMobileTab('sessions');
-          }
+          setSessionsMenu(true);
         });
         gSkillsBody.appendChild(tr);
       }
@@ -1423,12 +2447,37 @@
   function startTimer() {
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(() => {
-      if (state.live) fetchSessions();
+      if (!state.live) return;
+      fetchSessions();
+      if (state.activeView === 'dashboard' && Date.now() - state.lastDashFetchMs > 6000) {
+        fetchDashboard();
+      }
     }, 2000);
   }
 
-  document.querySelectorAll('.mobile-tab').forEach(btn => {
-    btn.addEventListener('click', () => setMobileTab(btn.dataset.tab));
+  /* EVENT BINDINGS */
+  document.querySelectorAll('.side-btn').forEach(btn => {
+    btn.addEventListener('click', () => setView(btn.dataset.view));
+  });
+
+  $('btnSessionsToggle').addEventListener('click', e => {
+    e.stopPropagation();
+    setSessionsMenu(!state.sessionsMenuOpen);
+  });
+
+  $('sessionsDropdown').addEventListener('click', e => {
+    e.stopPropagation();
+  });
+
+  document.addEventListener('click', () => {
+    if (state.sessionsMenuOpen) setSessionsMenu(false);
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state.sessionsMenuOpen) {
+      setSessionsMenu(false);
+      $('btnSessionsToggle').focus();
+    }
   });
 
   $('txtFilter').addEventListener('input', e => {
@@ -1439,6 +2488,57 @@
   $('selLimit').addEventListener('change', e => {
     state.limit = e.target.value;
     fetchSessions();
+  });
+
+  $('selDashLimit').addEventListener('change', e => {
+    state.dashLimit = e.target.value;
+    fetchDashboard();
+  });
+
+  $('btnRefreshModels').addEventListener('click', async () => {
+    const btn = $('btnRefreshModels');
+    btn.disabled = true;
+    btn.textContent = '↻ Consultando…';
+    await fetchDashboard({ refreshModels: true });
+    btn.disabled = false;
+    btn.textContent = '↻ Modelos';
+  });
+
+  document.querySelectorAll('[data-dash-gran]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-dash-gran]').forEach(b => b.classList.toggle('active', b === btn));
+      state.dashGranularity = btn.dataset.dashGran;
+      fetchDashboard();
+    });
+  });
+
+  document.querySelectorAll('[data-dash-metric]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-dash-metric]').forEach(b => b.classList.toggle('active', b === btn));
+      state.dashMetric = btn.dataset.dashMetric;
+      if (state.dashboard) renderPeriodChart(state.dashboard.periods || []);
+    });
+  });
+
+  document.querySelectorAll('[data-model-group]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-model-group]').forEach(b => b.classList.toggle('active', b === btn));
+      state.modelGroup = btn.dataset.modelGroup;
+      if (state.dashboard) renderDashboardModels(state.dashboard.models || []);
+    });
+  });
+
+  document.querySelectorAll('[data-model-metric]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-model-metric]').forEach(b => b.classList.toggle('active', b === btn));
+      state.modelMetric = btn.dataset.modelMetric;
+      if (state.dashboard) renderDashboardModels(state.dashboard.models || []);
+    });
+  });
+
+  $('chkShowZeroModels').addEventListener('change', e => {
+    state.showZeroModels = e.target.checked;
+    if (state.dashboard) renderDashboardModels(state.dashboard.models || []);
   });
 
   $('btnToggleLive').addEventListener('click', () => {
@@ -1459,17 +2559,24 @@
       state.sort[tKey] = { key, dir };
       if (tKey === 'globalSkills' || tKey === 'topSessions') {
         renderGlobal();
+      } else if (tKey === 'dashModels' && state.dashboard) {
+        renderDashboardModels(state.dashboard.models || []);
+        updateSortHeaders();
       } else if (state.currentDetail) {
         renderDetail(state.currentDetail);
       }
     });
   });
 
-  $('btnRefresh').addEventListener('click', fetchSessions);
+  $('btnRefresh').addEventListener('click', () => {
+    fetchSessions();
+    fetchDashboard();
+  });
 
   window.addEventListener('resize', syncHeaderHeight);
   syncHeaderHeight();
   fetchSessions();
+  fetchDashboard();
   startTimer();
 })();
 </script>

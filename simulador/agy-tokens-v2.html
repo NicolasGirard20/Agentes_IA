@@ -1,0 +1,4058 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agy Monitor v2 — Tokens en Tiempo Real</title>
+<style>
+  :root {
+    --bg: #06080d;
+    --bg-mesh:
+      radial-gradient(950px 520px at 12% -8%, rgba(96, 165, 250, 0.11), transparent 62%),
+      radial-gradient(820px 480px at 88% -10%, rgba(167, 139, 250, 0.09), transparent 60%),
+      radial-gradient(700px 420px at 50% 110%, rgba(45, 212, 191, 0.05), transparent 65%);
+    --surface-0: #0a0e16;
+    --surface-1: #0f1420;
+    --surface-2: #141b2a;
+    --surface-3: #1b2437;
+    --glass: rgba(10, 14, 22, 0.82);
+
+    --bd: rgba(255, 255, 255, 0.08);
+    --bd-strong: rgba(255, 255, 255, 0.14);
+    --bd-soft: rgba(255, 255, 255, 0.05);
+
+    --tx: #f1f5fd;
+    --tx-2: #9aa7bf;
+    --tx-3: #64748b;
+
+    --blue: #60a5fa;
+    --blue-soft: rgba(96, 165, 250, 0.14);
+    --blue-bd: rgba(96, 165, 250, 0.36);
+
+    --teal: #2dd4bf;
+    --teal-soft: rgba(45, 212, 191, 0.13);
+    --teal-bd: rgba(45, 212, 191, 0.34);
+
+    --green: #4ade80;
+    --green-soft: rgba(74, 222, 128, 0.13);
+    --green-bd: rgba(74, 222, 128, 0.34);
+
+    --violet: #a78bfa;
+    --violet-soft: rgba(167, 139, 250, 0.14);
+    --violet-bd: rgba(167, 139, 250, 0.35);
+
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.13);
+    --amber-bd: rgba(251, 191, 36, 0.36);
+
+    --red: #f87171;
+    --red-soft: rgba(248, 113, 113, 0.13);
+    --red-bd: rgba(248, 113, 113, 0.36);
+
+    --r-xs: 6px;
+    --r-sm: 8px;
+    --r-md: 12px;
+    --r-lg: 16px;
+    --r-pill: 999px;
+
+    --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
+    --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.36);
+    --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255,255,255,0.06);
+
+    --sidebar-w: 244px;
+    --sidebar-w-collapsed: 68px;
+    --header-h: 60px;
+
+    --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font: 13.5px/1.5 var(--font-sans);
+    background: var(--bg);
+    background-image: var(--bg-mesh);
+    background-attachment: fixed;
+    color: var(--tx);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--bd-soft);
+    padding: 1px 6px;
+    border-radius: 5px;
+    color: #c7dcff;
+  }
+
+  * { scrollbar-width: thin; scrollbar-color: rgba(148,163,184,0.28) transparent; }
+  *::-webkit-scrollbar { width: 6px; height: 6px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.25); border-radius: 999px; }
+  *::-webkit-scrollbar-thumb:hover { background: rgba(148,163,184,0.42); }
+
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+  /* =========================================================
+     APP FRAME: SIDEBAR + RIGHT STAGE
+     ========================================================= */
+  .frame {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    min-height: 100vh;
+    transition: grid-template-columns .2s cubic-bezier(.2,.8,.2,1);
+  }
+  .frame.collapsed {
+    grid-template-columns: var(--sidebar-w-collapsed) minmax(0, 1fr);
+  }
+
+  /* SIDEBAR */
+  aside.rail {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    background: rgba(10, 14, 22, 0.86);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-right: 1px solid var(--bd);
+    display: flex;
+    flex-direction: column;
+    padding: 14px 12px;
+    gap: 18px;
+    z-index: 35;
+    overflow: hidden;
+  }
+
+  .rail-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 2px 4px;
+    min-height: 36px;
+  }
+  .brand-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .logo-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(96,165,250,0.28), rgba(167,139,250,0.24));
+    border: 1px solid rgba(96,165,250,0.42);
+    box-shadow: 0 0 20px rgba(96,165,250,0.16), inset 0 1px 0 rgba(255,255,255,0.2);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: -0.04em;
+    color: #dbeafe;
+    flex-shrink: 0;
+  }
+  .brand-meta { min-width: 0; }
+  .brand-title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .ver-badge {
+    font-size: 9.5px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    border: 1px solid var(--blue-bd);
+  }
+  .brand-sub {
+    font-size: 11px;
+    color: var(--tx-3);
+    white-space: nowrap;
+  }
+
+  .rail-collapse-btn {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 7px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--tx-3);
+    flex-shrink: 0;
+  }
+  .rail-collapse-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--bd);
+    color: var(--tx);
+  }
+
+  .rail-group-title {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--tx-3);
+    padding: 0 10px;
+    margin-bottom: 6px;
+    white-space: nowrap;
+  }
+  .rail-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .nav-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 11px;
+    padding: 10px 11px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--tx-2);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    position: relative;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .nav-item svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .nav-item:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--tx);
+    border-color: var(--bd-soft);
+  }
+  .nav-item.active {
+    background: linear-gradient(90deg, rgba(96,165,250,0.16), rgba(96,165,250,0.04));
+    border-color: rgba(96,165,250,0.34);
+    color: var(--tx);
+  }
+  .nav-item.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--blue);
+    box-shadow: 0 0 10px var(--blue);
+  }
+  .nav-item.active svg { color: var(--blue); }
+  .nav-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .nav-sub {
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--tx-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nav-item.active .nav-sub { color: var(--tx-2); }
+
+  /* Active session mini-card in sidebar */
+  .rail-session {
+    margin-top: auto;
+    background: linear-gradient(180deg, rgba(20, 27, 42, 0.85), rgba(13, 18, 30, 0.92));
+    border: 1px solid var(--bd);
+    border-radius: var(--r-md);
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 7px;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    white-space: normal;
+    transition: border-color .15s, background .15s;
+  }
+  .rail-session:hover {
+    border-color: var(--blue-bd);
+    background: var(--surface-2);
+  }
+  .rail-session-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--blue);
+  }
+  .rail-session-prompt {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--tx);
+    width: 100%;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.38;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .rail-session-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--tx-2);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .rail-session-foot .pill-tag {
+    min-width: 0;
+    flex: 0 1 auto;
+    max-width: 132px;
+  }
+  .rail-session-foot strong {
+    flex-shrink: 0;
+  }
+
+  /* Collapsed sidebar rules */
+  .frame.collapsed .brand-meta,
+  .frame.collapsed .rail-group-title,
+  .frame.collapsed .nav-text,
+  .frame.collapsed .rail-session {
+    display: none;
+  }
+  .frame.collapsed aside.rail { padding: 14px 10px; align-items: center; }
+  .frame.collapsed .rail-brand { flex-direction: column; gap: 8px; }
+  .frame.collapsed .nav-item { justify-content: center; padding: 10px; }
+
+  /* =========================================================
+     RIGHT STAGE: STICKY HEADER + CONTENT
+     ========================================================= */
+  .stage {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    min-height: var(--header-h);
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    background: var(--glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--bd);
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .page-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .page-sub {
+    font-size: 12px;
+    color: var(--tx-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sep-dot {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--tx-3);
+    flex-shrink: 0;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* BUTTONS & INPUTS */
+  button, input, select {
+    font: inherit;
+    color: var(--tx);
+    background: var(--surface-1);
+    border: 1px solid var(--bd);
+    border-radius: var(--r-sm);
+    font-size: 12.5px;
+    transition: border-color .15s, background-color .15s, color .15s, transform .08s, box-shadow .15s;
+  }
+  button {
+    cursor: pointer;
+    padding: 7px 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  button:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--bd-strong);
+  }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.icon-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+  }
+  button.primary {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #06101f;
+    font-weight: 700;
+  }
+  button.primary:hover:not(:disabled) {
+    background: #80b8ff;
+    border-color: #80b8ff;
+  }
+  button.subtle {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: var(--bd);
+    color: var(--tx-2);
+  }
+  button.subtle:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--tx);
+  }
+
+  /* LIVE PILL (clickable toggle) */
+  .live-pill {
+    padding: 6px 12px;
+    border-radius: var(--r-pill);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    gap: 7px;
+  }
+  .live-pill .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .live-pill.live {
+    color: var(--green);
+    background: var(--green-soft);
+    border-color: var(--green-bd);
+  }
+  .live-pill.live .dot {
+    box-shadow: 0 0 8px var(--green);
+    animation: livePulse 2s ease-in-out infinite;
+  }
+  .live-pill.paused {
+    color: var(--amber);
+    background: var(--amber-soft);
+    border-color: var(--amber-bd);
+  }
+  .live-pill.offline {
+    color: var(--red);
+    background: var(--red-soft);
+    border-color: var(--red-bd);
+  }
+  @keyframes livePulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+  .spinning svg { animation: spin .75s linear infinite; }
+
+  /* SESSIONS POPOVER BUTTON (TOP-RIGHT CORNER) */
+  .sessions-anchor {
+    position: relative;
+    padding-left: 8px;
+    border-left: 1px solid var(--bd);
+  }
+  .sessions-btn {
+    background: linear-gradient(180deg, rgba(96,165,250,0.16), rgba(96,165,250,0.08));
+    border: 1px solid var(--blue-bd);
+    color: var(--tx);
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: 9px;
+    gap: 8px;
+  }
+  .sessions-btn:hover:not(:disabled),
+  .sessions-btn[aria-expanded="true"] {
+    background: rgba(96,165,250,0.22);
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px rgba(96,165,250,0.12);
+  }
+  .sessions-btn .badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: rgba(6, 8, 13, 0.55);
+    color: var(--blue);
+  }
+  .sessions-btn .kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--tx-3);
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--bd);
+    background: rgba(255,255,255,0.03);
+  }
+  .sessions-btn .chev {
+    width: 14px;
+    height: 14px;
+    color: var(--tx-2);
+    transition: transform .18s ease;
+  }
+  .sessions-btn[aria-expanded="true"] .chev {
+    transform: rotate(180deg);
+    color: var(--blue);
+  }
+
+  .sessions-pop {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    width: min(430px, calc(100vw - 24px));
+    max-height: min(78vh, 660px);
+    background: rgba(13, 18, 30, 0.97);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid var(--bd-strong);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-pop);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 70;
+    transform-origin: top right;
+  }
+  .sessions-pop.open {
+    display: flex;
+    animation: popIn .14s ease-out;
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .pop-header {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--bd);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pop-title {
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pop-search {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--bd-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    background: rgba(6, 8, 13, 0.45);
+  }
+  .search-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .search-field svg {
+    position: absolute;
+    left: 11px;
+    width: 15px;
+    height: 15px;
+    color: var(--tx-3);
+    pointer-events: none;
+  }
+  .search-field input {
+    width: 100%;
+    padding: 8px 32px 8px 33px;
+    border-radius: 9px;
+    background: var(--surface-0);
+    border: 1px solid var(--bd);
+    outline: none;
+  }
+  .search-field input:focus {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.14);
+  }
+  .search-clear {
+    position: absolute;
+    right: 6px;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--tx-3);
+    border-radius: 5px;
+    display: none;
+  }
+  .search-clear.visible { display: inline-flex; }
+  .search-clear:hover { background: var(--surface-2); color: var(--tx); }
+
+  .pop-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pop-body {
+    padding: 10px 12px 12px;
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .sess-card {
+    width: 100%;
+    text-align: left;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--bd);
+    background: rgba(15, 20, 32, 0.72);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    white-space: normal;
+  }
+  .sess-card:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: rgba(96, 165, 250, 0.42);
+  }
+  .sess-card.active {
+    background: linear-gradient(90deg, rgba(96,165,250,0.16), rgba(96,165,250,0.04));
+    border-color: var(--blue);
+  }
+  .sess-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--tx-3);
+  }
+  .sess-card-prompt {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--tx);
+    line-height: 1.38;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+  }
+  .sess-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--tx-2);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    padding-top: 4px;
+    border-top: 1px solid var(--bd-soft);
+  }
+
+  /* OFFLINE BANNER */
+  .offline-banner {
+    display: none;
+    margin: 14px 24px 0;
+    padding: 12px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--red-bd);
+    background: var(--red-soft);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  /* MAIN CANVAS */
+  main.canvas {
+    padding: 20px 24px 36px;
+    max-width: 1620px;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .view { display: none; flex-direction: column; gap: 18px; }
+  .view.active { display: flex; animation: fadeView .18s ease-out; }
+  @keyframes fadeView {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* TOOLBAR STRIP */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+  }
+  .toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* SEGMENTED PILL CONTROLS */
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--surface-0);
+    border: 1px solid var(--bd);
+    gap: 2px;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    color: var(--tx-2);
+    padding: 5px 11px;
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: 6px;
+  }
+  .seg button:hover:not(:disabled) {
+    color: var(--tx);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .seg button.active {
+    background: var(--surface-3);
+    color: var(--tx);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.4), inset 0 0 0 1px rgba(96,165,250,0.35);
+  }
+
+  .toggle-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    border-radius: 9px;
+    background: var(--surface-0);
+    border: 1px solid var(--bd);
+    font-size: 11.5px;
+    color: var(--tx-2);
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle-chip input { margin: 0; accent-color: var(--blue); }
+
+  /* TAGS / PILLS */
+  .pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--bd);
+    color: var(--tx-2);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pill-tag.blue { color: var(--blue); background: var(--blue-soft); border-color: var(--blue-bd); }
+  .pill-tag.teal { color: var(--teal); background: var(--teal-soft); border-color: var(--teal-bd); }
+  .pill-tag.green { color: var(--green); background: var(--green-soft); border-color: var(--green-bd); }
+  .pill-tag.violet { color: var(--violet); background: var(--violet-soft); border-color: var(--violet-bd); }
+  .pill-tag.amber { color: var(--amber); background: var(--amber-soft); border-color: var(--amber-bd); }
+
+  /* BENTO CARDS */
+  .card {
+    background: linear-gradient(180deg, rgba(17, 23, 36, 0.92), rgba(12, 16, 26, 0.94));
+    border: 1px solid var(--bd);
+    border-radius: var(--r-lg);
+    padding: 18px 20px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .card-title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--tx);
+  }
+  .card-sub {
+    font-size: 12px;
+    color: var(--tx-3);
+  }
+
+  /* KPI BENTO GRID */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .kpi-grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .kpi-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+  .kpi-card {
+    background: linear-gradient(180deg, rgba(18, 24, 38, 0.94), rgba(12, 16, 26, 0.92));
+    border: 1px solid var(--bd);
+    border-radius: var(--r-md);
+    padding: 14px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    position: relative;
+    overflow: hidden;
+    transition: border-color .15s, transform .15s;
+  }
+  .kpi-card:hover {
+    border-color: var(--bd-strong);
+  }
+  .kpi-card::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent, var(--blue)), transparent);
+    opacity: 0.65;
+  }
+  .kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--tx-2);
+  }
+  .kpi-val {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kpi-val.sm {
+    font-size: 14.5px;
+    font-family: var(--font-sans);
+    font-weight: 700;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .kpi-foot {
+    font-size: 11px;
+    color: var(--tx-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* BENTO 2-COL */
+  .bento-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .bento-equal {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  /* CHART CONTAINER */
+  .chart-stage {
+    background: rgba(7, 10, 17, 0.78);
+    border: 1px solid var(--bd-soft);
+    border-radius: var(--r-md);
+    padding: 14px 14px 12px;
+    overflow: hidden;
+  }
+  .chart-stage svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .chart-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--bd-soft);
+    font-size: 11.5px;
+    color: var(--tx-2);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+  }
+  .legend-it {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sw {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  /* DONUT + BREAKDOWN */
+  .donut-layout {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+  .donut-svg {
+    width: 176px !important;
+    height: 176px !important;
+    flex-shrink: 0;
+  }
+  .donut-stats {
+    flex: 1 1 190px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .donut-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .donut-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .donut-item-top .name {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--tx-2);
+  }
+  .donut-item-top .nums {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .mini-track {
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+  }
+  .mini-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width .3s ease;
+  }
+
+  /* MODELS HORIZONTAL BARS */
+  .model-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .mbar-row {
+    display: grid;
+    grid-template-columns: minmax(170px, 250px) minmax(0, 1fr) 128px;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    transition: background .12s;
+  }
+  .mbar-row:hover {
+    background: rgba(255, 255, 255, 0.035);
+  }
+  .mbar-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .dot-status {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .dot-status.on { background: var(--green); box-shadow: 0 0 8px rgba(74,222,128,0.5); }
+  .dot-status.old { background: var(--amber); }
+  .mbar-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mbar-track {
+    height: 16px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--bd-soft);
+    overflow: hidden;
+  }
+  .mbar-fill {
+    height: 100%;
+    border-radius: 5px;
+    transition: width .3s cubic-bezier(.2,.8,.2,1);
+  }
+  .mbar-num {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .mbar-num span {
+    color: var(--tx-3);
+    font-size: 11px;
+    margin-left: 5px;
+  }
+
+  /* SESSION HERO BANNER (VIEW 2) */
+  .session-banner {
+    background: linear-gradient(135deg, rgba(20, 27, 44, 0.9), rgba(12, 16, 26, 0.94));
+    border: 1px solid var(--bd);
+    border-radius: var(--r-lg);
+    padding: 16px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .session-banner-main {
+    min-width: 0;
+    flex: 1 1 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .session-banner-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .session-banner-prompt {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--tx);
+    line-height: 1.45;
+    word-break: break-word;
+  }
+
+  /* TABLES */
+  .tbl-wrap {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: auto;
+    border: 1px solid var(--bd);
+    border-radius: var(--r-md);
+    background: rgba(7, 10, 17, 0.72);
+  }
+  .tbl-wrap.h-med { max-height: 320px; }
+  .tbl-wrap.h-tall { max-height: 440px; }
+
+  table.tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    min-width: 360px;
+  }
+  table.tbl.wide { min-width: 760px; }
+  table.tbl.steps { min-width: 620px; }
+  table.tbl th, table.tbl td {
+    padding: 9px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--bd-soft);
+    vertical-align: middle;
+  }
+  table.tbl tr:last-child td { border-bottom: none; }
+  table.tbl tbody tr { transition: background .1s; }
+  table.tbl tbody tr:hover { background: rgba(96, 165, 250, 0.06); }
+  table.tbl th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #0d121e;
+    color: var(--tx-3);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--bd);
+    white-space: nowrap;
+  }
+  table.tbl th[data-sort] { cursor: pointer; user-select: none; }
+  table.tbl th[data-sort]:hover { color: var(--tx); background: #131a2a; }
+  table.tbl th.sort-active { color: var(--blue); }
+  .num {
+    text-align: right !important;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .cell-preview {
+    max-width: 360px;
+    line-height: 1.4;
+    word-break: break-word;
+    color: var(--tx-2);
+  }
+  .empty-cell {
+    text-align: center !important;
+    color: var(--tx-3);
+    padding: 24px 12px !important;
+    font-style: italic;
+  }
+
+  .inline-bar-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .inline-bar {
+    width: 74px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.06);
+    overflow: hidden;
+  }
+  .inline-bar > i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--blue);
+  }
+
+  /* FLOATING TOOLTIP */
+  .tooltip {
+    position: fixed;
+    z-index: 120;
+    pointer-events: none;
+    background: rgba(10, 14, 24, 0.96);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(96, 165, 250, 0.42);
+    border-radius: 10px;
+    padding: 9px 12px;
+    box-shadow: var(--shadow-md);
+    font-size: 11.5px;
+    color: var(--tx);
+    display: none;
+    min-width: 170px;
+    max-width: 270px;
+  }
+  .tt-title {
+    font-weight: 700;
+    color: var(--blue);
+    margin-bottom: 5px;
+    font-size: 12px;
+  }
+  .tt-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.55;
+  }
+  .tt-div {
+    border-top: 1px solid var(--bd);
+    margin: 4px 0;
+  }
+
+  /* DELTA BADGE */
+  .delta {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .delta.up { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-bd); }
+  .delta.down { background: var(--green-soft); color: var(--green); border: 1px solid var(--green-bd); }
+  .delta.flat { background: rgba(255,255,255,0.05); color: var(--tx-2); border: 1px solid var(--bd); }
+
+  /* =========================================================
+     COMPARE & DIAGNOSTICS VIEW
+     ========================================================= */
+  .cmp-selectors {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: stretch;
+  }
+  .cmp-picker {
+    position: relative;
+    min-width: 0;
+  }
+  .cmp-picker-btn {
+    width: 100%;
+    height: 100%;
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    background: linear-gradient(180deg, rgba(17, 23, 36, 0.94), rgba(11, 15, 25, 0.96));
+    border: 1px solid var(--bd);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 6px;
+    text-align: left;
+    white-space: normal;
+  }
+  .cmp-picker-btn.side-a { border-left: 3px solid var(--blue); }
+  .cmp-picker-btn.side-b { border-left: 3px solid var(--violet); }
+  .cmp-picker-btn:hover:not(:disabled) {
+    border-color: var(--bd-strong);
+    background: var(--surface-2);
+  }
+  .cmp-picker-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+  .cmp-picker-prompt {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tx);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+  }
+  .cmp-picker-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--tx-2);
+    font-family: var(--font-mono);
+  }
+  .cmp-picker-pop {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    max-height: 400px;
+    background: rgba(13, 18, 30, 0.98);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--bd-strong);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-pop);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 65;
+  }
+  .cmp-picker-pop.open { display: flex; animation: popIn .12s ease-out; }
+  .cmp-picker-search {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--bd-soft);
+    background: rgba(6, 8, 13, 0.5);
+  }
+  .cmp-picker-list {
+    padding: 8px 10px 10px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cmp-swap-btn {
+    align-self: center;
+    height: 40px;
+    padding: 0 13px;
+    border-radius: 10px;
+    font-weight: 700;
+  }
+
+  /* VERDICT BANNER */
+  .verdict-card {
+    background: linear-gradient(135deg, rgba(96, 165, 250, 0.1), rgba(167, 139, 250, 0.08), rgba(12, 16, 26, 0.95));
+    border: 1px solid rgba(96, 165, 250, 0.28);
+    border-radius: var(--r-lg);
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .verdict-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .verdict-headline {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--tx);
+    line-height: 1.4;
+  }
+  .verdict-reasons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .verdict-reason {
+    background: rgba(8, 11, 18, 0.65);
+    border: 1px solid var(--bd-soft);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 12px;
+    color: var(--tx-2);
+    line-height: 1.42;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  /* DELTA METRIC CARDS */
+  .delta-card {
+    background: linear-gradient(180deg, rgba(18, 24, 38, 0.94), rgba(12, 16, 26, 0.92));
+    border: 1px solid var(--bd);
+    border-radius: var(--r-md);
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .delta-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--tx-2);
+  }
+  .delta-pair {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .delta-pair .va { font-size: 17px; font-weight: 800; color: var(--blue); }
+  .delta-pair .vb { font-size: 14px; font-weight: 700; color: var(--violet); }
+  .delta-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--tx-3);
+    font-family: var(--font-mono);
+  }
+
+  /* SCORECARDS & PRACTICES */
+  .score-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .score-ring {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+  }
+  .grade-box {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-mono);
+    font-size: 21px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .grade-box.good { background: var(--green-soft); color: var(--green); border: 1px solid var(--green-bd); }
+  .grade-box.warn { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-bd); }
+  .grade-box.bad { background: var(--red-soft); color: var(--red); border: 1px solid var(--red-bd); }
+
+  .practice-group-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 2px;
+  }
+  .practice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .practice-item {
+    border-radius: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--bd);
+    background: rgba(7, 10, 17, 0.72);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .practice-item.good { border-left: 3px solid var(--green); }
+  .practice-item.alert-high { border-left: 3px solid var(--red); }
+  .practice-item.alert-medium { border-left: 3px solid var(--amber); }
+  .practice-item.alert-low { border-left: 3px solid var(--blue); }
+  .practice-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--tx);
+  }
+  .practice-item-desc {
+    font-size: 12px;
+    color: var(--tx-2);
+    line-height: 1.42;
+  }
+  .practice-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+  }
+
+  /* DUAL MODEL COMPARE BARS */
+  .dual-bar-row {
+    display: grid;
+    grid-template-columns: minmax(150px, 230px) minmax(0, 1fr) 150px;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 8px;
+    border-radius: 8px;
+  }
+  .dual-bar-row:hover { background: rgba(255,255,255,0.03); }
+  .dual-tracks {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .dual-track {
+    height: 8px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.05);
+    overflow: hidden;
+  }
+  .dual-track > i { display: block; height: 100%; border-radius: 4px; }
+
+  /* AGY LIGHT ASK CARD */
+  .ask-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  .ask-row input {
+    flex: 1 1 260px;
+    padding: 8px 12px;
+    border-radius: 9px;
+    background: var(--surface-0);
+  }
+  .ask-output {
+    display: none;
+    background: rgba(6, 8, 13, 0.85);
+    border: 1px solid var(--bd);
+    border-radius: 10px;
+    padding: 13px 15px;
+    font-size: 12.5px;
+    line-height: 1.58;
+    color: var(--tx);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .ask-output.visible { display: block; }
+
+  /* COLLAPSIBLE RULES GUIDE */
+  details.rules-guide {
+    background: linear-gradient(180deg, rgba(17, 23, 36, 0.86), rgba(12, 16, 26, 0.9));
+    border: 1px solid var(--bd);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+  details.rules-guide > summary {
+    padding: 14px 18px;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 13.5px;
+    user-select: none;
+  }
+  details.rules-guide > summary::-webkit-details-marker { display: none; }
+  details.rules-guide > summary:hover { background: rgba(255,255,255,0.025); }
+  .rules-guide-body {
+    padding: 0 18px 18px;
+    border-top: 1px solid var(--bd-soft);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding-top: 14px;
+  }
+  .rule-doc {
+    background: rgba(7, 10, 17, 0.7);
+    border: 1px solid var(--bd-soft);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--tx-2);
+  }
+  .rule-doc strong { color: var(--tx); font-size: 12px; }
+
+  /* =========================================================
+     RESPONSIVE
+     ========================================================= */
+  @media (max-width: 1380px) {
+    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .kpi-grid.cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 1120px) {
+    .bento-2, .bento-equal, .verdict-reasons, .rules-guide-body { grid-template-columns: 1fr; }
+    .kpi-grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cmp-selectors { grid-template-columns: 1fr; }
+    .cmp-swap-btn { justify-self: center; }
+  }
+  @media (max-width: 880px) {
+    .frame, .frame.collapsed {
+      grid-template-columns: 1fr;
+    }
+    aside.rail {
+      position: static;
+      height: auto;
+      border-right: none;
+      border-bottom: 1px solid var(--bd);
+      padding: 10px 14px;
+      gap: 10px;
+    }
+    .rail-collapse-btn, .rail-group-title, .rail-session, .nav-sub { display: none; }
+    .rail-nav { flex-direction: row; gap: 6px; }
+    .nav-item { flex: 1 1 0; justify-content: center; padding: 8px 10px; font-size: 12px; }
+    .nav-item.active::before {
+      left: 12px; right: 12px; top: auto; bottom: 0; width: auto; height: 2px; border-radius: 2px;
+    }
+    header.topbar { padding: 10px 14px; }
+    .page-sub, .sep-dot, .sessions-btn .kbd { display: none; }
+    main.canvas { padding: 14px 14px 28px; }
+    .kpi-grid, .kpi-grid.cols-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mbar-row { grid-template-columns: minmax(110px, 160px) minmax(0, 1fr) 98px; gap: 8px; }
+  }
+  @media (max-width: 520px) {
+    .kpi-val { font-size: 18px; }
+    .mbar-row { grid-template-columns: 1fr auto; }
+    .mbar-track { grid-column: 1 / -1; order: 3; height: 10px; }
+    .sessions-btn span.lbl-txt { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="frame" id="appFrame">
+  <!-- PANEL IZQUIERDO DE NAVEGACIÓN -->
+  <aside class="rail" aria-label="Navegación principal">
+    <div class="rail-brand">
+      <div class="brand-left">
+        <div class="logo-mark" aria-hidden="true">ag</div>
+        <div class="brand-meta">
+          <div class="brand-title">agy Monitor <span class="ver-badge">v2</span></div>
+          <div class="brand-sub">Tokens reales · 0 overhead</div>
+        </div>
+      </div>
+      <button id="btnCollapseRail" class="rail-collapse-btn" type="button" title="Contraer o expandir barra lateral" aria-label="Contraer barra lateral">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+    </div>
+
+    <div>
+      <div class="rail-group-title">Vistas</div>
+      <nav class="rail-nav" role="tablist" aria-label="Cambiar vista">
+        <button type="button" role="tab" class="nav-item active" data-view="dashboard" aria-selected="true" title="Dashboard General">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span class="nav-text">
+            <span>Dashboard</span>
+            <span class="nav-sub">Mes / Semana y Modelos</span>
+          </span>
+        </button>
+
+        <button type="button" role="tab" class="nav-item" data-view="detail" aria-selected="false" title="Detalle de Sesión">
+          <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span class="nav-text">
+            <span>Detalle de Sesión</span>
+            <span class="nav-sub">Pasos LLM y Skills</span>
+          </span>
+        </button>
+
+        <button type="button" role="tab" class="nav-item" data-view="global" aria-selected="false" title="Tools y Global">
+          <svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          <span class="nav-text">
+            <span>Tools &amp; Global</span>
+            <span class="nav-sub">Tools y Ranking</span>
+          </span>
+        </button>
+
+        <button type="button" role="tab" class="nav-item" data-view="compare" aria-selected="false" title="Comparar sesiones y Diagnóstico">
+          <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><path d="M2 20h20"/></svg>
+          <span class="nav-text">
+            <span>Comparar &amp; Diagnóstico</span>
+            <span class="nav-sub">A vs B y Buenas Prácticas</span>
+          </span>
+        </button>
+      </nav>
+    </div>
+
+    <button type="button" class="rail-session" id="railSessionBtn" title="Ir al detalle de esta sesión">
+      <div class="rail-session-head">
+        <span>Sesión activa</span>
+        <span id="railSessId" style="font-family:var(--font-mono);color:var(--tx-3);">-</span>
+      </div>
+      <div class="rail-session-prompt" id="railSessPrompt">Cargando sesiones…</div>
+      <div class="rail-session-foot">
+        <span id="railSessModel" class="pill-tag blue" style="font-size:10px;padding:1px 6px;">-</span>
+        <strong id="railSessTokens" style="color:var(--tx);">-</strong>
+      </div>
+    </button>
+  </aside>
+
+  <!-- ÁREA DERECHA -->
+  <div class="stage">
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 class="page-title" id="topViewTitle">Dashboard General</h1>
+        <span class="sep-dot" aria-hidden="true"></span>
+        <span class="page-sub" id="topViewSub">Consumo histórico por período y modelos de Antigravity</span>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btnLiveToggle" type="button" class="live-pill live" title="Clic para pausar o reanudar actualización cada 2s">
+          <span class="dot"></span>
+          <span id="liveLabel">LIVE · 2s</span>
+        </button>
+
+        <button id="btnRefreshNow" type="button" class="icon-btn subtle" title="Actualizar datos ahora" aria-label="Actualizar ahora">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        </button>
+
+        <!-- BOTÓN DESPLEGABLE DE SESIONES EN LA ESQUINA SUPERIOR DERECHA -->
+        <div class="sessions-anchor" id="sessionsAnchor">
+          <button
+            id="btnSessions"
+            type="button"
+            class="sessions-btn"
+            aria-haspopup="true"
+            aria-expanded="false"
+            aria-controls="sessionsPop"
+            title="Explorar y cambiar de sesión (atajo: K)"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            <span class="lbl-txt">Sesiones</span>
+            <span id="sessBadge" class="badge">0/0</span>
+            <span class="kbd">K</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+
+          <div id="sessionsPop" class="sessions-pop" role="dialog" aria-label="Selector de sesiones">
+            <div class="pop-header">
+              <div class="pop-title">
+                <span>Sesiones</span>
+                <span class="pill-tag blue" id="popCountPill">0 / 0</span>
+              </div>
+              <span id="lastPollTime" style="font-size:11px;color:var(--tx-3);font-family:var(--font-mono);">-</span>
+            </div>
+
+            <div class="pop-search">
+              <div class="search-field">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input id="txtFilter" type="search" placeholder="Buscar por prompt, modelo, skill o ID..." aria-label="Filtrar sesiones">
+                <button id="btnClearFilter" type="button" class="search-clear" title="Limpiar filtro" aria-label="Limpiar filtro">✕</button>
+              </div>
+              <div class="pop-bar">
+                <span style="font-size:11px;color:var(--tx-3);">Cargar últimas:</span>
+                <div class="seg" role="group" aria-label="Cantidad de sesiones">
+                  <button type="button" data-sess-limit="40">40</button>
+                  <button type="button" data-sess-limit="100">100</button>
+                  <button type="button" class="active" data-sess-limit="200">200</button>
+                  <button type="button" data-sess-limit="all">Todas</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="pop-body" id="sessList"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div id="offlineBanner" class="offline-banner">
+      <strong>Servidor local no detectado.</strong> Iniciá el servidor desde la raíz del proyecto con
+      <code>node simulador/agy-tokens-server.js</code> y abrí <code>http://127.0.0.1:3737/agy-tokens-v2.html</code>.
+    </div>
+
+    <main class="canvas">
+      <!-- =====================================================
+           VISTA 1 (INICIAL): DASHBOARD GENERAL
+           ===================================================== -->
+      <section class="view active" id="view-dashboard" role="tabpanel">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <span style="font-size:11.5px;color:var(--tx-3);font-weight:600;">Alcance:</span>
+            <div class="seg" role="group" aria-label="Alcance de sesiones">
+              <button type="button" class="active" data-dash-limit="all">Todas</button>
+              <button type="button" data-dash-limit="200">200</button>
+              <button type="button" data-dash-limit="100">100</button>
+              <button type="button" data-dash-limit="40">40</button>
+            </div>
+          </div>
+          <div class="toolbar-group">
+            <span id="dashModelsSync" class="pill-tag">-</span>
+            <button id="btnSyncModels" type="button" class="subtle" title="Re-consultar modelos disponibles en Antigravity (agy models)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              <span>Actualizar modelos</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- KPIs -->
+        <div class="kpi-grid">
+          <div class="kpi-card" style="--accent:var(--blue)">
+            <div class="kpi-top"><span>Total In + Out</span><span class="pill-tag blue" style="font-size:9.5px;padding:1px 5px;">NETO</span></div>
+            <div id="dTotInOut" class="kpi-val" style="color:var(--blue)">-</div>
+            <div id="dTotInOutSub" class="kpi-foot">-</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--violet)">
+            <div class="kpi-top"><span>Total c/ Caché</span><span class="pill-tag violet" style="font-size:9.5px;padding:1px 5px;">BRUTO</span></div>
+            <div id="dTotAll" class="kpi-val" style="color:var(--violet)">-</div>
+            <div id="dCacheShare" class="kpi-foot">-</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--teal)">
+            <div class="kpi-top"><span>Cache Read</span></div>
+            <div id="dTotCache" class="kpi-val" style="color:var(--teal)">-</div>
+            <div class="kpi-foot">Contexto reutilizado</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--green)">
+            <div class="kpi-top"><span>Sesiones</span></div>
+            <div id="dSessions" class="kpi-val">-</div>
+            <div id="dSteps" class="kpi-foot">-</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--blue)">
+            <div class="kpi-top"><span>Modelo Líder</span></div>
+            <div id="dTopModel" class="kpi-val sm">-</div>
+            <div id="dTopModelSub" class="kpi-foot">-</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--amber)">
+            <div class="kpi-top"><span>Modelos agy</span></div>
+            <div id="dModelsCount" class="kpi-val" style="color:var(--amber)">-</div>
+            <div id="dModelsActiveSub" class="kpi-foot">-</div>
+          </div>
+        </div>
+
+        <!-- GRÁFICA PRINCIPAL: CONSUMO POR MES / SEMANA -->
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Consumo de Tokens por Período</h2>
+              <span class="card-sub">Evolución temporal real agregada paso a paso desde <code>transcript.jsonl</code></span>
+            </div>
+            <div class="toolbar-group">
+              <div class="seg" role="group" aria-label="Agrupación temporal">
+                <button type="button" class="active" data-gran="month">Por Mes</button>
+                <button type="button" data-gran="week">Por Semana</button>
+              </div>
+              <div class="seg" role="group" aria-label="Visualización del gráfico">
+                <button type="button" class="active" data-pmetric="stacked">Desglosado</button>
+                <button type="button" data-pmetric="inout">In + Out</button>
+                <button type="button" data-pmetric="total">c/ Caché</button>
+                <button type="button" data-pmetric="area">Tendencia</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="chart-stage">
+            <svg id="periodChart" viewBox="0 0 880 270" preserveAspectRatio="xMidYMid meet"></svg>
+            <div class="chart-meta">
+              <div class="legend" id="periodLegend"></div>
+              <div class="toolbar-group" id="periodStats" style="font-family:var(--font-mono);font-size:11.5px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- FILA INTERMEDIA: SESIONES POR PERÍODO + DISTRIBUCIÓN GLOBAL -->
+        <div class="bento-2">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <h2 class="card-title">Actividad por Período</h2>
+                <span class="card-sub">Cantidad de sesiones activas y pasos LLM</span>
+              </div>
+              <span id="activityBadge" class="pill-tag green">Mensual</span>
+            </div>
+            <div class="chart-stage">
+              <svg id="activityChart" viewBox="0 0 520 195" preserveAspectRatio="xMidYMid meet"></svg>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <h2 class="card-title">Distribución de Tokens</h2>
+                <span class="card-sub">Proporción Input, Cache Read y Output</span>
+              </div>
+              <span class="pill-tag violet">Global</span>
+            </div>
+            <div class="chart-stage" style="flex:1;display:flex;align-items:center;">
+              <div class="donut-layout" style="width:100%;">
+                <svg id="donutSvg" class="donut-svg" viewBox="0 0 180 180"></svg>
+                <div class="donut-stats" id="donutStats"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONSUMO POR MODELO DE ANTIGRAVITY -->
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Consumo por Modelo de Antigravity</h2>
+              <span class="card-sub">Sincronizado dinámicamente con <code>agy models</code>; los modelos retirados o previos se conservan como históricos.</span>
+            </div>
+            <div class="toolbar-group">
+              <div class="seg" role="group" aria-label="Agrupación de modelos">
+                <button type="button" class="active" data-mgroup="exact">Por Modelo</button>
+                <button type="button" data-mgroup="family">Por Familia</button>
+              </div>
+              <div class="seg" role="group" aria-label="Métrica de modelos">
+                <button type="button" class="active" data-mmetric="totalTokens">In + Out</button>
+                <button type="button" data-mmetric="totalWithCacheTokens">c/ Caché</button>
+              </div>
+              <label class="toggle-chip">
+                <input id="chkShowUnused" type="checkbox" checked>
+                Mostrar sin uso
+              </label>
+            </div>
+          </div>
+
+          <div class="chart-stage">
+            <div id="modelBars" class="model-bars"></div>
+          </div>
+
+          <div class="tbl-wrap h-med">
+            <table class="tbl wide" data-table="dashModels">
+              <thead>
+                <tr>
+                  <th data-sort="label">Modelo</th>
+                  <th data-sort="family">Familia</th>
+                  <th data-sort="available">Estado</th>
+                  <th class="num" data-sort="sessions">Sesiones</th>
+                  <th class="num" data-sort="llmSteps">Pasos</th>
+                  <th class="num" data-sort="inputTokens">Input</th>
+                  <th class="num" data-sort="cacheReadTokens">Cache</th>
+                  <th class="num" data-sort="outputTokens">Output</th>
+                  <th class="num" data-sort="totalTokens">In + Out</th>
+                  <th class="num" data-sort="totalWithCacheTokens">c/ Caché</th>
+                  <th class="num" data-sort="pct">%</th>
+                </tr>
+              </thead>
+              <tbody id="dashModelsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           VISTA 2 (BLOQUE 2): DETALLE DE SESIÓN
+           ===================================================== -->
+      <section class="view" id="view-detail" role="tabpanel">
+        <div class="session-banner">
+          <div class="session-banner-main">
+            <div class="session-banner-meta">
+              <span id="detIdPill" class="pill-tag blue">#-</span>
+              <span id="detModelsPill" class="pill-tag violet">-</span>
+              <span id="detUpdated" style="font-size:11.5px;color:var(--tx-3);">-</span>
+            </div>
+            <div id="detPrompt" class="session-banner-prompt">Seleccioná una sesión para inspeccionar su consumo…</div>
+          </div>
+          <div class="toolbar-group">
+            <button id="btnCopySessId" type="button" class="subtle" title="Copiar ID de sesión">Copiar ID</button>
+            <button id="btnOpenSessionsFromDetail" type="button" class="primary">Cambiar sesión ▾</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid cols-5">
+          <div class="kpi-card" style="--accent:var(--blue)">
+            <div class="kpi-top"><span>Input Tokens</span></div>
+            <div id="kIn" class="kpi-val">-</div>
+            <div class="kpi-foot">Contexto + historial</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--teal)">
+            <div class="kpi-top"><span>Cache Read</span></div>
+            <div id="kCache" class="kpi-val" style="color:var(--teal)">-</div>
+            <div id="kCacheSub" class="kpi-foot">Reutilizado</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--green)">
+            <div class="kpi-top"><span>Output Tokens</span></div>
+            <div id="kOut" class="kpi-val" style="color:var(--green)">-</div>
+            <div class="kpi-foot">Generado por modelo</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--blue)">
+            <div class="kpi-top"><span>Total In + Out</span></div>
+            <div id="kTot" class="kpi-val" style="color:var(--blue)">-</div>
+            <div id="kSteps" class="kpi-foot">-</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--violet)">
+            <div class="kpi-top"><span>Total c/ Caché</span></div>
+            <div id="kTotCache" class="kpi-val" style="color:var(--violet)">-</div>
+            <div class="kpi-foot">In + Cache + Out</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Consumo por Paso LLM</h2>
+              <span class="card-sub">Desglose en tiempo real de cada respuesta del modelo</span>
+            </div>
+            <div class="legend">
+              <span class="legend-it"><span class="sw" style="background:var(--blue)"></span>Input</span>
+              <span class="legend-it"><span class="sw" style="background:var(--teal)"></span>Cache</span>
+              <span class="legend-it"><span class="sw" style="background:var(--green)"></span>Output</span>
+            </div>
+          </div>
+          <div class="chart-stage">
+            <svg id="stepChart" viewBox="0 0 820 220" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Skills usadas en esta sesión</h2>
+              <span class="card-sub">Tokens (In+Out) prorrateados entre las skills de cada paso + estimación inyectada (<code>~chars/4</code>)</span>
+            </div>
+          </div>
+          <div class="tbl-wrap h-med">
+            <table class="tbl" data-table="skills">
+              <thead>
+                <tr>
+                  <th data-sort="name">Skill</th>
+                  <th class="num" data-sort="calls">Llamadas</th>
+                  <th class="num" data-sort="stepsCount">Pasos</th>
+                  <th class="num" data-sort="allocatedTokens">Tokens (prorrat.)</th>
+                  <th class="num" data-sort="injectedTokensEst">~Inyectado</th>
+                </tr>
+              </thead>
+              <tbody id="skillsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Pasos en <code>transcript.jsonl</code></h2>
+              <span class="card-sub">Registro cronológico de entradas de usuario y respuestas del modelo</span>
+            </div>
+            <div class="seg" role="group" aria-label="Filtrar pasos">
+              <button type="button" class="active" data-step-filter="all">Todos</button>
+              <button type="button" data-step-filter="PLANNER_RESPONSE">Solo LLM</button>
+              <button type="button" data-step-filter="USER_INPUT">Solo User</button>
+            </div>
+          </div>
+          <div class="tbl-wrap h-tall">
+            <table class="tbl steps" data-table="steps">
+              <thead>
+                <tr>
+                  <th data-sort="stepIndex">#</th>
+                  <th data-sort="type">Tipo / Modelo</th>
+                  <th class="num" data-sort="inputTokens">Input</th>
+                  <th class="num" data-sort="cacheReadTokens">Cache</th>
+                  <th class="num" data-sort="outputTokens">Output</th>
+                  <th data-sort="tools">Tools / Resumen</th>
+                </tr>
+              </thead>
+              <tbody id="stepsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           VISTA 3 (BLOQUE 3): TOOLS & GLOBAL
+           ===================================================== -->
+      <section class="view" id="view-global" role="tabpanel">
+        <div class="kpi-grid cols-4" id="globalKpis">
+          <div class="kpi-card" style="--accent:var(--green)">
+            <div class="kpi-top"><span>Sesiones cargadas</span></div>
+            <div id="gSess" class="kpi-val">-</div>
+            <div class="kpi-foot">Según límite del selector</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--blue)">
+            <div class="kpi-top"><span>Total In + Out</span></div>
+            <div id="gInOut" class="kpi-val" style="color:var(--blue)">-</div>
+            <div id="gInOutSub" class="kpi-foot">-</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--violet)">
+            <div class="kpi-top"><span>Total c/ Caché</span></div>
+            <div id="gAll" class="kpi-val" style="color:var(--violet)">-</div>
+            <div class="kpi-foot">In + Cache + Out</div>
+          </div>
+          <div class="kpi-card" style="--accent:var(--teal)">
+            <div class="kpi-top"><span>Cache Read</span></div>
+            <div id="gCache" class="kpi-val" style="color:var(--teal)">-</div>
+            <div class="kpi-foot">Acumulado en lote</div>
+          </div>
+        </div>
+
+        <div class="bento-equal">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <h2 class="card-title">Tokens por Tools (Sesión actual)</h2>
+                <span class="card-sub">Prorrateo In+Out por paso + estimación de salida devuelta</span>
+              </div>
+              <span id="toolsSessTag" class="pill-tag blue">-</span>
+            </div>
+            <div class="tbl-wrap h-med">
+              <table class="tbl" data-table="tools">
+                <thead>
+                  <tr>
+                    <th data-sort="name">Tool</th>
+                    <th class="num" data-sort="calls">Usos</th>
+                    <th class="num" data-sort="stepsCount">Pasos</th>
+                    <th class="num" data-sort="allocatedTokens">Tokens</th>
+                    <th class="num" data-sort="injectedTokensEst">~Salida</th>
+                  </tr>
+                </thead>
+                <tbody id="toolsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <h2 class="card-title">Skills más usadas (Histórico)</h2>
+                <span class="card-sub">Clic en una fila para filtrar sesiones por esa skill</span>
+              </div>
+              <span class="pill-tag green">Global</span>
+            </div>
+            <div class="tbl-wrap h-med">
+              <table class="tbl" data-table="globalSkills">
+                <thead>
+                  <tr>
+                    <th data-sort="name">Skill</th>
+                    <th class="num" data-sort="sessions">Sesiones</th>
+                    <th class="num" data-sort="calls">Llamadas</th>
+                    <th class="num" data-sort="allocatedTokens">Tokens</th>
+                  </tr>
+                </thead>
+                <tbody id="globalSkillsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Ranking de Sesiones Cargadas</h2>
+              <span class="card-sub">Clic en cualquier sesión para abrir su vista de detalle</span>
+            </div>
+          </div>
+          <div class="tbl-wrap h-tall">
+            <table class="tbl" data-table="topSessions">
+              <thead>
+                <tr>
+                  <th data-sort="firstPrompt">Sesión</th>
+                  <th data-sort="model">Modelo</th>
+                  <th class="num" data-sort="totalTokens">In + Out</th>
+                  <th class="num" data-sort="totalWithCacheTokens">c/ Caché</th>
+                  <th class="num" data-sort="llmSteps">Pasos</th>
+                </tr>
+              </thead>
+              <tbody id="topBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           VISTA 4: COMPARAR & DIAGNÓSTICO (A vs B + PRÁCTICAS)
+           ===================================================== -->
+      <section class="view" id="view-compare" role="tabpanel">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <span style="font-size:12px;color:var(--tx-2);font-weight:600;">Comparación 1 vs 1 + Diagnóstico automático (0 tokens)</span>
+          </div>
+          <div class="toolbar-group">
+            <label class="toggle-chip" title="Incluir reglas específicas del flujo Agentes_IA (rag-json, project_map.json, subagentes)">
+              <input id="chkWorkflowRules" type="checkbox" checked>
+              Reglas flujo Agentes_IA
+            </label>
+          </div>
+        </div>
+
+        <!-- SELECTORES A vs B -->
+        <div class="cmp-selectors">
+          <div class="cmp-picker" id="cmpPickerA">
+            <button type="button" class="cmp-picker-btn side-a" id="btnPickA" aria-expanded="false">
+              <div class="cmp-picker-top">
+                <span class="pill-tag blue">SESIÓN A</span>
+                <span id="pickAId" style="font-size:11px;color:var(--tx-3);font-family:var(--font-mono);">-</span>
+              </div>
+              <div id="pickAPrompt" class="cmp-picker-prompt">Seleccionar Sesión A…</div>
+              <div class="cmp-picker-foot">
+                <span id="pickAModel">-</span>
+                <strong id="pickATokens" style="color:var(--blue)">-</strong>
+              </div>
+            </button>
+            <div class="cmp-picker-pop" id="popPickA">
+              <div class="cmp-picker-search">
+                <div class="search-field">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input id="txtFilterA" type="search" placeholder="Buscar Sesión A por prompt, modelo, skill o ID...">
+                </div>
+              </div>
+              <div class="cmp-picker-list" id="listPickA"></div>
+            </div>
+          </div>
+
+          <button type="button" id="btnSwapAB" class="subtle cmp-swap-btn" title="Intercambiar Sesión A y Sesión B">⇄</button>
+
+          <div class="cmp-picker" id="cmpPickerB">
+            <button type="button" class="cmp-picker-btn side-b" id="btnPickB" aria-expanded="false">
+              <div class="cmp-picker-top">
+                <span class="pill-tag violet">SESIÓN B</span>
+                <span id="pickBId" style="font-size:11px;color:var(--tx-3);font-family:var(--font-mono);">-</span>
+              </div>
+              <div id="pickBPrompt" class="cmp-picker-prompt">Seleccionar Sesión B…</div>
+              <div class="cmp-picker-foot">
+                <span id="pickBModel">-</span>
+                <strong id="pickBTokens" style="color:var(--violet)">-</strong>
+              </div>
+            </button>
+            <div class="cmp-picker-pop" id="popPickB">
+              <div class="cmp-picker-search">
+                <div class="search-field">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input id="txtFilterB" type="search" placeholder="Buscar Sesión B por prompt, modelo, skill o ID...">
+                </div>
+              </div>
+              <div class="cmp-picker-list" id="listPickB"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VEREDICTO COMPARATIVO AUTOMÁTICO -->
+        <div class="verdict-card" id="cmpVerdictCard">
+          <div class="verdict-head">
+            <span class="pill-tag blue">VEREDICTO COMPARATIVO</span>
+            <span id="cmpVerdictDelta" class="delta flat">-</span>
+          </div>
+          <div id="cmpVerdictHeadline" class="verdict-headline">Elegí dos sesiones para comparar consumo y prácticas.</div>
+          <div id="cmpVerdictReasons" class="verdict-reasons"></div>
+        </div>
+
+        <!-- 6 TARJETAS DE DELTA DE CONSUMO -->
+        <div class="kpi-grid" id="cmpDeltaGrid"></div>
+
+        <!-- CURVA ACUMULADA SUPERPUESTA A vs B -->
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Curva de Consumo Paso a Paso (A vs B)</h2>
+              <span class="card-sub">Detectá en qué turno se separó el gasto entre ambas sesiones</span>
+            </div>
+            <div class="seg" role="group" aria-label="Modo de curva">
+              <button type="button" class="active" data-cmp-curve="cumNet">Acum. In+Out</button>
+              <button type="button" data-cmp-curve="cumCache">Acum. c/ Caché</button>
+              <button type="button" data-cmp-curve="stepNet">Por Paso</button>
+            </div>
+          </div>
+          <div class="chart-stage">
+            <svg id="cmpCurveSvg" viewBox="0 0 880 260" preserveAspectRatio="xMidYMid meet"></svg>
+            <div class="chart-meta">
+              <div class="legend">
+                <span class="legend-it"><span class="sw" style="background:var(--blue)"></span>Sesión A</span>
+                <span class="legend-it"><span class="sw" style="background:var(--violet)"></span>Sesión B</span>
+              </div>
+              <span id="cmpCurveInfo" style="font-family:var(--font-mono);font-size:11px;color:var(--tx-3);">-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- PUNTAJE, SEMÁFORO Y BUENAS VS MALAS PRÁCTICAS (LADO A LADO) -->
+        <div class="bento-equal">
+          <div class="card" id="scoreCardA">
+            <div class="score-head">
+              <div class="score-ring">
+                <div id="gradeA" class="grade-box good">-</div>
+                <div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span class="pill-tag blue">SESIÓN A</span>
+                    <span id="statusTagA" class="pill-tag">-</span>
+                  </div>
+                  <div id="scoreTextA" style="font-size:13px;font-weight:700;margin-top:3px;">Puntaje: - / 100</div>
+                </div>
+              </div>
+              <button type="button" id="btnOpenDetailA" class="subtle" style="font-size:11.5px;padding:5px 10px;">Ver Detalle →</button>
+            </div>
+            <div id="practicesBodyA" class="practice-list"></div>
+          </div>
+
+          <div class="card" id="scoreCardB">
+            <div class="score-head">
+              <div class="score-ring">
+                <div id="gradeB" class="grade-box good">-</div>
+                <div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span class="pill-tag violet">SESIÓN B</span>
+                    <span id="statusTagB" class="pill-tag">-</span>
+                  </div>
+                  <div id="scoreTextB" style="font-size:13px;font-weight:700;margin-top:3px;">Puntaje: - / 100</div>
+                </div>
+              </div>
+              <button type="button" id="btnOpenDetailB" class="subtle" style="font-size:11.5px;padding:5px 10px;">Ver Detalle →</button>
+            </div>
+            <div id="practicesBodyB" class="practice-list"></div>
+          </div>
+        </div>
+
+        <!-- COMPARACIÓN DE MODELOS -->
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Modelos Usados (A vs B)</h2>
+              <span class="card-sub">Distribución de consumo In+Out y pasos LLM por modelo en cada sesión</span>
+            </div>
+            <div class="legend">
+              <span class="legend-it"><span class="sw" style="background:var(--blue)"></span>Sesión A</span>
+              <span class="legend-it"><span class="sw" style="background:var(--violet)"></span>Sesión B</span>
+            </div>
+          </div>
+          <div class="chart-stage">
+            <div id="cmpModelsBars" class="model-bars"></div>
+          </div>
+        </div>
+
+        <!-- DIFF DE TOOLS Y SKILLS -->
+        <div class="bento-equal">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <h2 class="card-title">Diff de Tools (A vs B)</h2>
+                <span class="card-sub">Herramientas exclusivas de cada sesión y diferencia de tokens prorrateados</span>
+              </div>
+            </div>
+            <div class="tbl-wrap h-med">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Tool</th>
+                    <th>Presencia</th>
+                    <th class="num">Usos A / B</th>
+                    <th class="num">Tok A</th>
+                    <th class="num">Tok B</th>
+                    <th class="num">Delta (A-B)</th>
+                  </tr>
+                </thead>
+                <tbody id="cmpToolsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <h2 class="card-title">Diff de Skills (A vs B)</h2>
+                <span class="card-sub">Skills invocadas en cada sesión y diferencia de impacto</span>
+              </div>
+            </div>
+            <div class="tbl-wrap h-med">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Skill</th>
+                    <th>Presencia</th>
+                    <th class="num">Usos A / B</th>
+                    <th class="num">Tok A</th>
+                    <th class="num">Tok B</th>
+                    <th class="num">Delta (A-B)</th>
+                  </tr>
+                </thead>
+                <tbody id="cmpSkillsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ANÁLISIS OPCIONAL CON AGY LIVIANO -->
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Análisis Cualitativo Bajo Demanda (agy liviano)</h2>
+              <span class="card-sub">Solo consume tokens cuando presionás el botón. Usa el modelo liviano configurado en el servidor.</span>
+            </div>
+            <span id="cmpAskMeta" class="pill-tag">En espera</span>
+          </div>
+          <div class="ask-row">
+            <input id="txtCmpAsk" type="text" placeholder="Pregunta puntual opcional (ej: ¿por qué B re-leyó tantos archivos?) — dejalo vacío para análisis completo">
+            <button type="button" id="btnCmpAsk" class="primary">✨ Comparar A vs B con agy liviano</button>
+          </div>
+          <div id="cmpAskOut" class="ask-output"></div>
+        </div>
+
+        <!-- GUÍA DESPLEGABLE DE REGLAS Y UMBRALES -->
+        <details class="rules-guide">
+          <summary>
+            <span>📘 Guía de referencia: qué evalúa cada regla y qué umbrales usa</span>
+            <span class="pill-tag">Ver / Ocultar</span>
+          </summary>
+          <div id="rulesGuideBody" class="rules-guide-body"></div>
+        </details>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div id="tooltip" class="tooltip" role="tooltip"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  const PALETTE = [
+    '#60a5fa', '#2dd4bf', '#a78bfa', '#4ade80',
+    '#fbbf24', '#f87171', '#818cf8', '#38bdf8',
+    '#fb923c', '#f472b6', '#a3e635', '#c084fc'
+  ];
+
+  const VIEW_META = {
+    dashboard: {
+      title: 'Dashboard General',
+      sub: 'Consumo histórico por mes o semana y modelos disponibles de Antigravity'
+    },
+    detail: {
+      title: 'Detalle de Sesión',
+      sub: 'Inspección paso a paso de tokens, caché, skills y transcript'
+    },
+    global: {
+      title: 'Tools & Resumen Global',
+      sub: 'Desglose por tools de la sesión activa y ranking acumulado'
+    },
+    compare: {
+      title: 'Comparar & Diagnóstico',
+      sub: 'Diferencia de consumo entre dos sesiones y detección de buenas vs malas prácticas'
+    }
+  };
+
+  const state = {
+    sessions: [],
+    totalAvailableSessions: 0,
+    limit: '200',
+    selectedId: null,
+    currentDetail: null,
+    dashboard: null,
+    dashLimit: 'all',
+    dashGran: 'month',
+    periodMetric: 'stacked',
+    modelGroup: 'exact',
+    modelMetric: 'totalTokens',
+    showUnusedModels: true,
+    stepFilter: 'all',
+    cmpIdA: null,
+    cmpIdB: null,
+    cmpData: null,
+    cmpCurveMode: 'cumNet',
+    cmpWorkflowRules: true,
+    cmpFilterA: '',
+    cmpFilterB: '',
+    cmpPopOpen: null,
+    activeView: 'dashboard',
+    sessionsOpen: false,
+    live: true,
+    timer: null,
+    lastDashMs: 0,
+    filter: '',
+    sort: {
+      skills: { key: 'allocatedTokens', dir: 'desc' },
+      steps: { key: 'stepIndex', dir: 'asc' },
+      tools: { key: 'allocatedTokens', dir: 'desc' },
+      globalSkills: { key: 'allocatedTokens', dir: 'desc' },
+      topSessions: { key: 'totalTokens', dir: 'desc' },
+      dashModels: { key: 'totalTokens', dir: 'desc' }
+    }
+  };
+
+  const $ = id => document.getElementById(id);
+  const fmt = n => Number(n || 0).toLocaleString('es-AR');
+  const fmtCompact = n => {
+    const v = Number(n || 0);
+    if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+    if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+    if (v >= 1e3) return `${(v / 1e3).toFixed(1)}k`;
+    return String(v);
+  };
+  const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
+  function relTime(iso) {
+    if (!iso) return '-';
+    const diff = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (diff < 60) return `${diff}s`;
+    if (diff < 3600) return `${Math.floor(diff / 60)}m`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
+    return `${Math.floor(diff / 86400)}d`;
+  }
+
+  function sortRows(rows, tableKey, getters) {
+    const cfg = state.sort[tableKey];
+    if (!cfg || !rows || rows.length === 0) return rows || [];
+    const getVal = getters[cfg.key] || (r => r[cfg.key]);
+    const mul = cfg.dir === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const va = getVal(a);
+      const vb = getVal(b);
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mul;
+      if (typeof va === 'boolean' && typeof vb === 'boolean') return (Number(va) - Number(vb)) * mul;
+      return String(va ?? '').localeCompare(String(vb ?? ''), 'es', { numeric: true }) * mul;
+    });
+  }
+
+  function updateSortHeaders() {
+    document.querySelectorAll('table.tbl[data-table]').forEach(tbl => {
+      const cfg = state.sort[tbl.dataset.table];
+      tbl.querySelectorAll('th[data-sort]').forEach(th => {
+        if (!th.dataset.base) th.dataset.base = th.textContent.trim();
+        const active = cfg && th.dataset.sort === cfg.key;
+        th.classList.toggle('sort-active', Boolean(active));
+        th.textContent = active ? `${th.dataset.base} ${cfg.dir === 'asc' ? '▲' : '▼'}` : th.dataset.base;
+      });
+    });
+  }
+
+  /* TOOLTIP */
+  const tipEl = $('tooltip');
+  function showTip(ev, html) {
+    tipEl.innerHTML = html;
+    tipEl.style.display = 'block';
+    const r = tipEl.getBoundingClientRect();
+    let x = ev.clientX + 14;
+    let y = ev.clientY - r.height - 10;
+    if (x + r.width > window.innerWidth - 10) x = ev.clientX - r.width - 14;
+    if (y < 10) y = ev.clientY + 14;
+    tipEl.style.left = `${Math.max(8, x)}px`;
+    tipEl.style.top = `${Math.max(8, y)}px`;
+  }
+  function hideTip() { tipEl.style.display = 'none'; }
+  function wireTips(container) {
+    container.querySelectorAll('[data-tip]').forEach(el => {
+      el.addEventListener('mousemove', e => showTip(e, el.dataset.tip));
+      el.addEventListener('mouseleave', hideTip);
+    });
+  }
+
+  /* VIEW & POPOVER CONTROLS */
+  function setView(view) {
+    state.activeView = view;
+    const meta = VIEW_META[view] || VIEW_META.dashboard;
+    $('topViewTitle').textContent = meta.title;
+    $('topViewSub').textContent = meta.sub;
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      const on = btn.dataset.view === view;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    document.querySelectorAll('.view').forEach(v => {
+      v.classList.toggle('active', v.id === `view-${view}`);
+    });
+    if (view === 'dashboard' && !state.dashboard) fetchDashboard();
+    if (view === 'compare') {
+      ensureCompareDefaults();
+      if (state.cmpIdA && state.cmpIdB) fetchCompare();
+    }
+  }
+
+  function setSessionsOpen(open) {
+    state.sessionsOpen = open;
+    $('sessionsPop').classList.toggle('open', open);
+    $('btnSessions').setAttribute('aria-expanded', String(open));
+    if (open) setTimeout(() => $('txtFilter').focus(), 40);
+  }
+
+  function setLiveStatus(mode, text) {
+    const btn = $('btnLiveToggle');
+    btn.className = `live-pill ${mode}`;
+    $('liveLabel').textContent = text;
+    $('offlineBanner').style.display = mode === 'offline' ? 'block' : 'none';
+  }
+
+  /* DATA FETCHING */
+  async function fetchSessions() {
+    try {
+      const res = await fetch(`/api/sessions?limit=${encodeURIComponent(state.limit)}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      state.sessions = data.sessions || [];
+      state.totalAvailableSessions = Number(data.totalAvailableSessions ?? state.sessions.length);
+      if (!state.selectedId && state.sessions.length > 0) {
+        state.selectedId = state.sessions[0].id;
+      }
+      setLiveStatus(state.live ? 'live' : 'paused', state.live ? 'LIVE · 2s' : 'PAUSADO');
+      $('lastPollTime').textContent = new Date().toLocaleTimeString();
+      renderSessions();
+      renderGlobal();
+      renderRailSession();
+      if (state.activeView === 'compare') {
+        ensureCompareDefaults();
+        renderComparePickers();
+      }
+      if (state.selectedId) await fetchDetail(state.selectedId);
+    } catch {
+      setLiveStatus('offline', 'OFFLINE');
+    }
+  }
+
+  async function fetchDetail(id) {
+    try {
+      const res = await fetch(`/api/sessions/${encodeURIComponent(id)}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      state.currentDetail = await res.json();
+      renderDetail(state.currentDetail);
+      renderRailSession();
+    } catch {
+      // ignore transient error
+    }
+  }
+
+  async function fetchDashboard({ refreshModels = false } = {}) {
+    try {
+      const qs = new URLSearchParams({
+        granularity: state.dashGran,
+        limit: state.dashLimit
+      });
+      if (refreshModels) qs.set('refreshModels', '1');
+      const res = await fetch(`/api/dashboard?${qs.toString()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      state.dashboard = await res.json();
+      state.lastDashMs = Date.now();
+      renderDashboard();
+    } catch {
+      // handled by offline banner
+    }
+  }
+
+  function renderRailSession() {
+    const item = state.currentDetail || state.sessions.find(s => s.id === state.selectedId);
+    if (!item) {
+      $('railSessId').textContent = '-';
+      $('railSessPrompt').textContent = 'Sin sesión seleccionada';
+      $('railSessModel').textContent = '-';
+      $('railSessTokens').textContent = '-';
+      return;
+    }
+    $('railSessId').textContent = `#${item.id.slice(0, 7)}`;
+    $('railSessPrompt').textContent = item.firstPrompt || '(Sin prompt)';
+    const m = (item.models && item.models[0]) || 'sin modelo';
+    $('railSessModel').textContent = m.replace(/^gemini-4-/, 'g4-').replace(/^gemini-/, 'g-');
+    $('railSessModel').title = (item.models || []).join(', ');
+    $('railSessTokens').textContent = `${fmtCompact(item.totalTokens)} tok`;
+  }
+
+  function renderSessions() {
+    const q = state.filter.trim().toLowerCase();
+    $('btnClearFilter').classList.toggle('visible', q.length > 0);
+    const list = state.sessions.filter(s => {
+      if (!q) return true;
+      const sks = (s.skills || []).map(x => x.name).join(',');
+      return s.firstPrompt.toLowerCase().includes(q)
+        || s.id.toLowerCase().includes(q)
+        || (s.models || []).join(',').toLowerCase().includes(q)
+        || sks.toLowerCase().includes(q);
+    });
+    const avail = state.totalAvailableSessions || state.sessions.length;
+    $('sessBadge').textContent = `${state.sessions.length}/${avail}`;
+    $('popCountPill').textContent = `${list.length} / ${avail}`;
+
+    const box = $('sessList');
+    box.innerHTML = '';
+    if (list.length === 0) {
+      box.innerHTML = '<div style="text-align:center;color:var(--tx-3);padding:26px 12px;font-size:12px;">Sin sesiones que coincidan con la búsqueda.</div>';
+      return;
+    }
+    for (const s of list) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sess-card' + (s.id === state.selectedId ? ' active' : '');
+      const model = (s.models && s.models[0]) || 'sin modelo';
+      const skillsHtml = (s.skills || []).slice(0, 3)
+        .map(sk => `<span class="pill-tag green" style="font-size:10px;padding:1px 6px;">${esc(sk.name)}</span>`)
+        .join('');
+      const withCache = s.totalWithCacheTokens ?? (s.inputTokens + s.cacheReadTokens + s.outputTokens);
+      btn.innerHTML = `
+        <div class="sess-card-top">
+          <span class="pill-tag blue" style="font-size:10px;padding:1px 6px;">${esc(model)}</span>
+          <span>hace ${relTime(s.updatedAt)}</span>
+        </div>
+        <div class="sess-card-prompt" title="${esc(s.firstPrompt)}">${esc(s.firstPrompt)}</div>
+        ${skillsHtml ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">${skillsHtml}</div>` : ''}
+        <div class="sess-card-foot">
+          <span>In+Out <strong style="color:var(--tx)">${fmtCompact(s.totalTokens)}</strong></span>
+          <span style="color:var(--violet)">${fmtCompact(withCache)} c/caché</span>
+        </div>
+      `;
+      btn.addEventListener('click', () => {
+        state.selectedId = s.id;
+        renderSessions();
+        renderRailSession();
+        fetchDetail(s.id);
+        setSessionsOpen(false);
+        setView('detail');
+      });
+      box.appendChild(btn);
+    }
+  }
+
+  /* =========================================================
+     DASHBOARD RENDERING
+     ========================================================= */
+  function renderDashboard() {
+    const d = state.dashboard;
+    if (!d) return;
+    const t = d.totals || {};
+    const totInOut = Number(t.totalTokens) || 0;
+    const totCache = Number(t.cacheReadTokens) || 0;
+    const totAll = Number(t.totalWithCacheTokens) || 0;
+    const cachePct = totAll > 0 ? Math.round((totCache / totAll) * 100) : 0;
+
+    $('dTotInOut').textContent = fmtCompact(totInOut);
+    $('dTotInOut').title = fmt(totInOut);
+    $('dTotInOutSub').textContent = `In ${fmtCompact(t.inputTokens)} · Out ${fmtCompact(t.outputTokens)}`;
+
+    $('dTotAll').textContent = fmtCompact(totAll);
+    $('dTotAll').title = fmt(totAll);
+    $('dCacheShare').textContent = `${cachePct}% reutilizado en caché`;
+
+    $('dTotCache').textContent = fmtCompact(totCache);
+    $('dTotCache').title = fmt(totCache);
+
+    $('dSessions').textContent = `${d.sessionsAnalyzed}`;
+    $('dSteps').textContent = `de ${d.totalAvailableSessions} · ${fmt(t.llmSteps)} pasos`;
+
+    const allModels = d.models || [];
+    const activeModels = allModels.filter(m => m.totalTokens > 0 || m.totalWithCacheTokens > 0);
+    const availCount = (d.availableModelsMeta && d.availableModelsMeta.count) || allModels.filter(m => m.available).length;
+    const top = activeModels[0];
+    $('dTopModel').textContent = top ? top.label : 'Sin datos';
+    $('dTopModel').title = top ? top.id : '';
+    $('dTopModelSub').textContent = top ? `${fmtCompact(top.totalTokens)} In+Out` : '-';
+
+    $('dModelsCount').textContent = String(availCount);
+    $('dModelsActiveSub').textContent = `${activeModels.length} con consumo`;
+
+    const meta = d.availableModelsMeta || {};
+    const syncEl = $('dashModelsSync');
+    if (meta.updatedAt) {
+      const tm = new Date(meta.updatedAt).toLocaleTimeString();
+      syncEl.textContent = meta.source === 'agy-cli' ? `agy models · ${tm}` : `caché · ${tm}`;
+      syncEl.className = 'pill-tag green';
+    } else if (meta.error) {
+      syncEl.textContent = 'solo historial';
+      syncEl.className = 'pill-tag amber';
+      syncEl.title = meta.error;
+    } else {
+      syncEl.textContent = '-';
+      syncEl.className = 'pill-tag';
+    }
+
+    renderPeriodChart(d.periods || []);
+    renderActivityChart(d.periods || []);
+    renderDonut(t);
+    renderModelsSection(allModels);
+    updateSortHeaders();
+  }
+
+  function renderPeriodChart(periods) {
+    const svg = $('periodChart');
+    const legend = $('periodLegend');
+    const stats = $('periodStats');
+    const mode = state.periodMetric;
+    const isWeek = state.dashGran === 'week';
+
+    if (!periods || periods.length === 0) {
+      svg.innerHTML = '<text x="440" y="135" text-anchor="middle" fill="#64748b" font-size="13">Sin datos registrados en este alcance</text>';
+      legend.innerHTML = '';
+      stats.innerHTML = '';
+      return;
+    }
+
+    const W = 880, H = 270, padL = 62, padR = 20, padT = 22, padB = 44;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const getVal = p => mode === 'total'
+      ? p.totalWithCacheTokens
+      : mode === 'inout' || mode === 'area'
+        ? p.totalTokens
+        : (p.inputTokens + p.cacheReadTokens + p.outputTokens);
+
+    const maxVal = Math.max(100, ...periods.map(getVal));
+    const gridSteps = [1, 0.5, 0];
+    let html = `
+      <defs>
+        <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.01"/>
+        </linearGradient>
+      </defs>
+    `;
+
+    gridSteps.forEach(frac => {
+      const y = padT + plotH * (1 - frac);
+      const val = Math.round(maxVal * frac);
+      html += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${frac === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.055)'}" ${frac > 0 ? 'stroke-dasharray="4 4"' : ''}/>`;
+      html += `<text x="${padL - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="10" font-family="ui-monospace,monospace">${fmtCompact(val)}</text>`;
+    });
+
+    const stepX = plotW / periods.length;
+    const barW = Math.max(10, Math.min(48, Math.floor(stepX * 0.6)));
+    const stride = Math.max(1, Math.ceil(periods.length / 12));
+
+    const makeTip = p => esc(`
+      <div class="tt-title">${p.label}${p.range ? ` (${p.range})` : ''}</div>
+      <div class="tt-line"><span>Input</span><span>${fmt(p.inputTokens)}</span></div>
+      <div class="tt-line"><span>Cache</span><span style="color:#2dd4bf">${fmt(p.cacheReadTokens)}</span></div>
+      <div class="tt-line"><span>Output</span><span style="color:#4ade80">${fmt(p.outputTokens)}</span></div>
+      <div class="tt-div"></div>
+      <div class="tt-line"><span>In + Out</span><strong>${fmt(p.totalTokens)}</strong></div>
+      <div class="tt-line"><span>c/ Caché</span><span style="color:#a78bfa">${fmt(p.totalWithCacheTokens)}</span></div>
+      <div class="tt-line"><span>Sesiones</span><span>${p.sessions} (${p.llmSteps} pasos)</span></div>
+    `);
+
+    if (mode === 'area') {
+      const pts = periods.map((p, i) => {
+        const cx = padL + i * stepX + stepX / 2;
+        const cy = H - padB - (getVal(p) / maxVal) * plotH;
+        return { cx, cy, p };
+      });
+      const lineD = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.cx.toFixed(1)} ${pt.cy.toFixed(1)}`).join(' ');
+      const areaD = `${lineD} L ${pts[pts.length - 1].cx.toFixed(1)} ${(H - padB).toFixed(1)} L ${pts[0].cx.toFixed(1)} ${(H - padB).toFixed(1)} Z`;
+      html += `<path d="${areaD}" fill="url(#areaFill)"/>`;
+      html += `<path d="${lineD}" fill="none" stroke="#60a5fa" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+      pts.forEach(({ cx, cy, p }) => {
+        const tip = makeTip(p);
+        html += `<rect x="${(cx - stepX / 2).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${plotH}" fill="transparent" data-tip="${tip}"/>`;
+        html += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="#0a0e16" stroke="#60a5fa" stroke-width="2.2" data-tip="${tip}"/>`;
+      });
+    } else {
+      periods.forEach((p, idx) => {
+        const x = padL + idx * stepX + (stepX - barW) / 2;
+        const tip = makeTip(p);
+        if (mode === 'stacked') {
+          const hIn = (p.inputTokens / maxVal) * plotH;
+          const hCache = (p.cacheReadTokens / maxVal) * plotH;
+          const hOut = (p.outputTokens / maxVal) * plotH;
+          let y = H - padB;
+          if (hIn > 0) {
+            y -= hIn;
+            html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hIn.toFixed(1)}" rx="2" fill="#60a5fa" data-tip="${tip}"/>`;
+          }
+          if (hCache > 0) {
+            y -= hCache;
+            html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hCache.toFixed(1)}" rx="2" fill="#2dd4bf" data-tip="${tip}"/>`;
+          }
+          if (hOut > 0) {
+            y -= hOut;
+            html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hOut.toFixed(1)}" rx="2" fill="#4ade80" data-tip="${tip}"/>`;
+          }
+        } else {
+          const v = getVal(p);
+          const h = (v / maxVal) * plotH;
+          const y = H - padB - h;
+          const color = mode === 'total' ? '#a78bfa' : '#60a5fa';
+          html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${Math.max(h, v > 0 ? 3 : 0).toFixed(1)}" rx="4" fill="${color}" opacity="0.92" data-tip="${tip}"/>`;
+        }
+      });
+    }
+
+    periods.forEach((p, idx) => {
+      if (idx % stride === 0 || idx === periods.length - 1) {
+        const cx = padL + idx * stepX + stepX / 2;
+        const lbl = isWeek ? p.label.replace(/\s·\s\d{4}$/, '') : p.label;
+        html += `<text x="${cx.toFixed(1)}" y="${H - 22}" text-anchor="middle" fill="#9aa7bf" font-size="10" font-family="ui-monospace,monospace">${esc(lbl)}</text>`;
+        if (isWeek && p.range) {
+          html += `<text x="${cx.toFixed(1)}" y="${H - 9}" text-anchor="middle" fill="#64748b" font-size="8.5" font-family="ui-monospace,monospace">${esc(p.range)}</text>`;
+        }
+      }
+    });
+
+    svg.innerHTML = html;
+    wireTips(svg);
+
+    if (mode === 'stacked') {
+      legend.innerHTML = `
+        <span class="legend-it"><span class="sw" style="background:var(--blue)"></span>Input</span>
+        <span class="legend-it"><span class="sw" style="background:var(--teal)"></span>Cache Read</span>
+        <span class="legend-it"><span class="sw" style="background:var(--green)"></span>Output</span>
+      `;
+    } else if (mode === 'total') {
+      legend.innerHTML = `<span class="legend-it"><span class="sw" style="background:var(--violet)"></span>Total c/ Caché</span>`;
+    } else {
+      legend.innerHTML = `<span class="legend-it"><span class="sw" style="background:var(--blue)"></span>Total In + Out</span>`;
+    }
+
+    const peak = periods.reduce((a, b) => getVal(b) > getVal(a) ? b : a, periods[0]);
+    const avg = Math.round(periods.reduce((a, p) => a + getVal(p), 0) / periods.length);
+    let deltaHtml = '';
+    if (periods.length >= 2) {
+      const prev = getVal(periods[periods.length - 2]);
+      const curr = getVal(periods[periods.length - 1]);
+      if (prev > 0) {
+        const pct = Math.round(((curr - prev) / prev) * 100);
+        const cls = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
+        deltaHtml = `<span class="delta ${cls}" title="Último período vs anterior">${pct > 0 ? '+' : ''}${pct}%</span>`;
+      }
+    }
+    stats.innerHTML = `
+      <span>${periods.length} ${isWeek ? 'semanas' : 'meses'}</span>
+      <span>· Pico: <strong style="color:var(--tx)">${esc(peak.label)}</strong> (${fmtCompact(getVal(peak))})</span>
+      <span>· Prom: ${fmtCompact(avg)}</span>
+      ${deltaHtml}
+    `;
+  }
+
+  function renderActivityChart(periods) {
+    const svg = $('activityChart');
+    const isWeek = state.dashGran === 'week';
+    $('activityBadge').textContent = isWeek ? 'Semanal' : 'Mensual';
+
+    if (!periods || periods.length === 0) {
+      svg.innerHTML = '<text x="260" y="98" text-anchor="middle" fill="#64748b" font-size="12">Sin datos</text>';
+      return;
+    }
+
+    const W = 520, H = 195, padL = 38, padR = 14, padT = 16, padB = 30;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxS = Math.max(1, ...periods.map(p => p.sessions || 0));
+    const stepX = plotW / periods.length;
+    const barW = Math.max(7, Math.min(34, Math.floor(stepX * 0.6)));
+    const stride = Math.max(1, Math.ceil(periods.length / 8));
+
+    let html = `
+      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(255,255,255,0.055)" stroke-dasharray="4 4"/>
+      <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="rgba(255,255,255,0.12)"/>
+      <text x="${padL - 8}" y="${padT + 4}" text-anchor="end" fill="#64748b" font-size="9.5" font-family="ui-monospace,monospace">${maxS}</text>
+      <text x="${padL - 8}" y="${H - padB + 4}" text-anchor="end" fill="#64748b" font-size="9.5" font-family="ui-monospace,monospace">0</text>
+    `;
+
+    periods.forEach((p, idx) => {
+      const x = padL + idx * stepX + (stepX - barW) / 2;
+      const h = ((p.sessions || 0) / maxS) * plotH;
+      const y = H - padB - h;
+      const tip = esc(`
+        <div class="tt-title">${p.label}</div>
+        <div class="tt-line"><span>Sesiones</span><strong>${p.sessions}</strong></div>
+        <div class="tt-line"><span>Pasos LLM</span><span>${fmt(p.llmSteps)}</span></div>
+      `);
+      html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${Math.max(h, p.sessions > 0 ? 3 : 0).toFixed(1)}" rx="3.5" fill="#4ade80" opacity="0.88" data-tip="${tip}"/>`;
+      if (idx % stride === 0 || idx === periods.length - 1) {
+        const lbl = isWeek ? p.label.replace(/\s·\s\d{4}$/, '') : p.label.replace(/\s\d{4}$/, '');
+        html += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#9aa7bf" font-size="9.5" font-family="ui-monospace,monospace">${esc(lbl)}</text>`;
+      }
+    });
+
+    svg.innerHTML = html;
+    wireTips(svg);
+  }
+
+  function renderDonut(totals) {
+    const svg = $('donutSvg');
+    const statsEl = $('donutStats');
+    const inTok = Number(totals.inputTokens) || 0;
+    const cacheTok = Number(totals.cacheReadTokens) || 0;
+    const outTok = Number(totals.outputTokens) || 0;
+    const sum = inTok + cacheTok + outTok;
+
+    if (sum === 0) {
+      svg.innerHTML = '<circle cx="90" cy="90" r="66" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="20"/><text x="90" y="94" text-anchor="middle" fill="#64748b" font-size="11">Sin datos</text>';
+      statsEl.innerHTML = '';
+      return;
+    }
+
+    const r = 66;
+    const circ = 2 * Math.PI * r;
+    const segs = [
+      { name: 'Input', val: inTok, color: '#60a5fa' },
+      { name: 'Cache Read', val: cacheTok, color: '#2dd4bf' },
+      { name: 'Output', val: outTok, color: '#4ade80' }
+    ];
+
+    let offset = 0;
+    let html = `<circle cx="90" cy="90" r="${r}" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="20"/>`;
+    segs.forEach(s => {
+      if (s.val <= 0) return;
+      const len = (s.val / sum) * circ;
+      const pct = ((s.val / sum) * 100).toFixed(1);
+      const tip = esc(`<div class="tt-title">${s.name}</div><div class="tt-line"><span>${fmt(s.val)}</span><strong>${pct}%</strong></div>`);
+      html += `<circle cx="90" cy="90" r="${r}" fill="none" stroke="${s.color}" stroke-width="20" stroke-dasharray="${len.toFixed(2)} ${(circ - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 90 90)" data-tip="${tip}"/>`;
+      offset += len;
+    });
+    html += `
+      <text x="90" y="85" text-anchor="middle" fill="#f1f5fd" font-size="16" font-weight="800" font-family="ui-monospace,monospace">${fmtCompact(sum)}</text>
+      <text x="90" y="102" text-anchor="middle" fill="#64748b" font-size="10">tokens totales</text>
+    `;
+    svg.innerHTML = html;
+    wireTips(svg);
+
+    statsEl.innerHTML = segs.map(s => {
+      const pct = ((s.val / sum) * 100).toFixed(1);
+      return `
+        <div class="donut-item">
+          <div class="donut-item-top">
+            <span class="name"><span class="sw" style="background:${s.color}"></span>${s.name}</span>
+            <span class="nums">${fmtCompact(s.val)} <span style="color:var(--tx-3);font-weight:400;">(${pct}%)</span></span>
+          </div>
+          <div class="mini-track"><div class="mini-fill" style="width:${pct}%;background:${s.color};"></div></div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function groupModels(raw) {
+    if (state.modelGroup !== 'family') return raw.map(m => ({ ...m }));
+    const map = new Map();
+    for (const m of raw) {
+      const key = m.family || m.label || m.id;
+      if (!map.has(key)) {
+        map.set(key, {
+          id: key, label: key, family: key, available: m.available,
+          inputTokens: 0, cacheReadTokens: 0, outputTokens: 0,
+          totalTokens: 0, totalWithCacheTokens: 0, llmSteps: 0, sessions: 0
+        });
+      }
+      const f = map.get(key);
+      f.available = f.available || m.available;
+      f.inputTokens += m.inputTokens;
+      f.cacheReadTokens += m.cacheReadTokens;
+      f.outputTokens += m.outputTokens;
+      f.totalTokens += m.totalTokens;
+      f.totalWithCacheTokens += m.totalWithCacheTokens;
+      f.llmSteps += m.llmSteps;
+      f.sessions += m.sessions;
+    }
+    return Array.from(map.values());
+  }
+
+  function renderModelsSection(rawModels) {
+    const mKey = state.modelMetric;
+    let items = groupModels(rawModels);
+    if (!state.showUnusedModels) {
+      items = items.filter(m => m.totalTokens > 0 || m.totalWithCacheTokens > 0);
+    }
+    const total = items.reduce((a, m) => a + (m[mKey] || 0), 0);
+    items = items.map(m => ({ ...m, pct: total > 0 ? ((m[mKey] || 0) / total) * 100 : 0 }));
+
+    const ranked = [...items].sort((a, b) =>
+      (b[mKey] || 0) - (a[mKey] || 0) || Number(b.available) - Number(a.available) || a.label.localeCompare(b.label, 'es')
+    );
+    const maxV = Math.max(1, ...ranked.map(m => m[mKey] || 0));
+    const barsEl = $('modelBars');
+    if (ranked.length === 0) {
+      barsEl.innerHTML = '<div style="text-align:center;color:var(--tx-3);padding:20px;font-size:12px;">Sin modelos para mostrar con el filtro actual.</div>';
+    } else {
+      barsEl.innerHTML = ranked.map((m, i) => {
+        const val = m[mKey] || 0;
+        const w = maxV > 0 ? (val / maxV) * 100 : 0;
+        const color = PALETTE[i % PALETTE.length];
+        const statusTxt = m.available ? 'Disponible en agy models' : 'Histórico (no listado actualmente)';
+        const tip = esc(`
+          <div class="tt-title">${m.label}</div>
+          <div class="tt-line"><span>ID</span><span>${m.id}</span></div>
+          <div class="tt-line"><span>Estado</span><span>${m.available ? 'Disponible' : 'Histórico'}</span></div>
+          <div class="tt-div"></div>
+          <div class="tt-line"><span>Input</span><span>${fmt(m.inputTokens)}</span></div>
+          <div class="tt-line"><span>Cache</span><span style="color:#2dd4bf">${fmt(m.cacheReadTokens)}</span></div>
+          <div class="tt-line"><span>Output</span><span style="color:#4ade80">${fmt(m.outputTokens)}</span></div>
+          <div class="tt-line"><span>Sesiones</span><span>${m.sessions} (${fmt(m.llmSteps)} pasos)</span></div>
+        `);
+        return `
+          <div class="mbar-row" data-tip="${tip}">
+            <div class="mbar-name">
+              <span class="dot-status ${m.available ? 'on' : 'old'}" title="${statusTxt}"></span>
+              <span class="mbar-label">${esc(m.label)}</span>
+            </div>
+            <div class="mbar-track">
+              <div class="mbar-fill" style="width:${w.toFixed(2)}%;background:${color};opacity:${val > 0 ? 0.92 : 0.2};"></div>
+            </div>
+            <div class="mbar-num">${fmtCompact(val)}<span>${m.pct.toFixed(1)}%</span></div>
+          </div>
+        `;
+      }).join('');
+      wireTips(barsEl);
+    }
+
+    const sorted = sortRows(items, 'dashModels', {});
+    const tbody = $('dashModelsBody');
+    tbody.innerHTML = '';
+    if (sorted.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="11" class="empty-cell">Sin modelos para mostrar.</td></tr>';
+      return;
+    }
+    for (const m of sorted) {
+      const tr = document.createElement('tr');
+      const badge = m.available
+        ? '<span class="pill-tag green">Disponible</span>'
+        : '<span class="pill-tag amber">Histórico</span>';
+      tr.innerHTML = `
+        <td>
+          <strong>${esc(m.label)}</strong>
+          ${state.modelGroup === 'exact' && m.label !== m.id ? `<div style="font-size:10.5px;color:var(--tx-3);font-family:var(--font-mono);">${esc(m.id)}</div>` : ''}
+        </td>
+        <td><span class="pill-tag">${esc(m.family)}</span></td>
+        <td>${badge}</td>
+        <td class="num">${m.sessions}</td>
+        <td class="num">${fmt(m.llmSteps)}</td>
+        <td class="num">${m.inputTokens ? fmt(m.inputTokens) : '-'}</td>
+        <td class="num" style="color:var(--teal)">${m.cacheReadTokens ? fmt(m.cacheReadTokens) : '-'}</td>
+        <td class="num" style="color:var(--green)">${m.outputTokens ? fmt(m.outputTokens) : '-'}</td>
+        <td class="num"><strong>${m.totalTokens ? fmt(m.totalTokens) : '-'}</strong></td>
+        <td class="num" style="color:var(--violet)">${m.totalWithCacheTokens ? fmt(m.totalWithCacheTokens) : '-'}</td>
+        <td class="num">${m.pct.toFixed(1)}%</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  /* =========================================================
+     VIEW 2 & 3 RENDERING
+     ========================================================= */
+  function renderDetail(d) {
+    $('detIdPill').textContent = `#${d.id.slice(0, 8)}`;
+    $('detIdPill').title = d.id;
+    $('detModelsPill').textContent = (d.models || []).join(', ') || 'sin llamadas LLM';
+    $('detUpdated').textContent = d.updatedAt ? `Actualizado hace ${relTime(d.updatedAt)}` : '';
+    $('detPrompt').textContent = d.firstPrompt || '(Sin prompt de usuario)';
+    $('toolsSessTag').textContent = `#${d.id.slice(0, 8)}`;
+
+    const withCache = d.totalWithCacheTokens ?? (d.inputTokens + d.cacheReadTokens + d.outputTokens);
+    const cachePct = withCache > 0 ? Math.round((d.cacheReadTokens / withCache) * 100) : 0;
+
+    $('kIn').textContent = fmt(d.inputTokens);
+    $('kCache').textContent = fmt(d.cacheReadTokens);
+    $('kCacheSub').textContent = `${cachePct}% del volumen bruto`;
+    $('kOut').textContent = fmt(d.outputTokens);
+    $('kTot').textContent = fmt(d.totalTokens);
+    $('kSteps').textContent = `${d.llmSteps} pasos LLM · ${d.totalSteps} eventos`;
+    $('kTotCache').textContent = fmt(withCache);
+
+    renderStepChart(d.steps || []);
+    updateSortHeaders();
+
+    const skillsBody = $('skillsBody');
+    skillsBody.innerHTML = '';
+    const sortedSk = sortRows(d.skills || [], 'skills', {});
+    const maxSk = Math.max(1, ...sortedSk.map(x => x.allocatedTokens ?? x.stepTokens ?? 0));
+    if (sortedSk.length === 0) {
+      skillsBody.innerHTML = '<tr><td colspan="5" class="empty-cell">No se detectaron skills en esta sesión.</td></tr>';
+    } else {
+      for (const sk of sortedSk) {
+        const alloc = sk.allocatedTokens ?? sk.stepTokens;
+        const pct = Math.round((alloc / maxSk) * 100);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><span class="pill-tag green">${esc(sk.name)}</span></td>
+          <td class="num">${sk.calls}</td>
+          <td class="num">${sk.stepsCount}</td>
+          <td class="num">
+            <div class="inline-bar-cell">
+              <strong>${fmt(alloc)}</strong>
+              <span class="inline-bar"><i style="width:${pct}%;background:var(--green)"></i></span>
+            </div>
+          </td>
+          <td class="num" style="color:var(--teal)">~${fmt(sk.injectedTokensEst)}</td>
+        `;
+        skillsBody.appendChild(tr);
+      }
+    }
+
+    const toolsBody = $('toolsBody');
+    toolsBody.innerHTML = '';
+    const sortedTl = sortRows(d.tools || [], 'tools', {});
+    const maxTl = Math.max(1, ...sortedTl.map(x => x.allocatedTokens ?? x.stepTokens ?? 0));
+    if (sortedTl.length === 0) {
+      toolsBody.innerHTML = '<tr><td colspan="5" class="empty-cell">Sin tools registradas en esta sesión.</td></tr>';
+    } else {
+      for (const tl of sortedTl) {
+        const alloc = tl.allocatedTokens ?? tl.stepTokens;
+        const pct = Math.round((alloc / maxTl) * 100);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><span class="pill-tag blue">${esc(tl.name)}</span></td>
+          <td class="num">${tl.calls}</td>
+          <td class="num">${tl.stepsCount}</td>
+          <td class="num">
+            <div class="inline-bar-cell">
+              <strong>${fmt(alloc)}</strong>
+              <span class="inline-bar"><i style="width:${pct}%"></i></span>
+            </div>
+          </td>
+          <td class="num" style="color:var(--teal)">~${fmt(tl.injectedTokensEst)}</td>
+        `;
+        toolsBody.appendChild(tr);
+      }
+    }
+
+    renderStepsTable(d.steps || []);
+  }
+
+  function renderStepsTable(rawSteps) {
+    const tbody = $('stepsBody');
+    tbody.innerHTML = '';
+    const filtered = state.stepFilter === 'all'
+      ? rawSteps
+      : rawSteps.filter(s => s.type === state.stepFilter);
+    const sorted = sortRows(filtered, 'steps', {
+      type: s => `${s.type} ${s.model || ''}`,
+      tools: s => (s.toolCalls && s.toolCalls.length ? s.toolCalls.join(', ') : s.preview)
+    });
+    if (sorted.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Sin pasos para este filtro.</td></tr>';
+      return;
+    }
+    for (const st of sorted) {
+      const tr = document.createElement('tr');
+      const isUser = st.type === 'USER_INPUT';
+      const toolsTxt = st.toolCalls && st.toolCalls.length ? st.toolCalls.join(', ') : st.preview;
+      const skHtml = (st.skills || []).map(sk => `<span class="pill-tag green" style="font-size:10px;padding:1px 6px;">${esc(sk)}</span>`).join(' ');
+      tr.innerHTML = `
+        <td class="num" style="color:var(--tx-3)">${st.stepIndex}</td>
+        <td>
+          <span class="pill-tag ${isUser ? 'violet' : 'blue'}" style="font-size:10px;padding:1px 6px;">${isUser ? 'USER' : 'LLM'}</span>
+          ${st.model ? `<div style="color:var(--tx-3);font-size:10.5px;font-family:var(--font-mono);margin-top:3px;">${esc(st.model)}</div>` : ''}
+        </td>
+        <td class="num">${st.inputTokens ? fmt(st.inputTokens) : '-'}</td>
+        <td class="num" style="color:var(--teal)">${st.cacheReadTokens ? fmt(st.cacheReadTokens) : '-'}</td>
+        <td class="num" style="color:var(--green)">${st.outputTokens ? fmt(st.outputTokens) : '-'}</td>
+        <td class="cell-preview">${skHtml ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">${skHtml}</div>` : ''}${esc(toolsTxt)}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  function renderStepChart(steps) {
+    const svg = $('stepChart');
+    const llm = steps.filter(s => s.type === 'PLANNER_RESPONSE');
+    if (llm.length === 0) {
+      svg.innerHTML = '<text x="410" y="110" text-anchor="middle" fill="#64748b" font-size="12">Sin pasos LLM registrados en esta sesión</text>';
+      return;
+    }
+
+    const W = 820, H = 220, padL = 58, padR = 16, padT = 16, padB = 28;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxVal = Math.max(100, ...llm.map(s => s.inputTokens + s.cacheReadTokens + s.outputTokens));
+    const stepX = plotW / llm.length;
+    const barW = Math.max(6, Math.min(36, Math.floor(stepX * 0.65)));
+
+    let html = `
+      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(255,255,255,0.055)" stroke-dasharray="4 4"/>
+      <line x1="${padL}" y1="${padT + plotH / 2}" x2="${W - padR}" y2="${padT + plotH / 2}" stroke="rgba(255,255,255,0.055)" stroke-dasharray="4 4"/>
+      <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="rgba(255,255,255,0.12)"/>
+      <text x="${padL - 8}" y="${padT + 4}" text-anchor="end" fill="#64748b" font-size="9.5" font-family="ui-monospace,monospace">${fmtCompact(maxVal)}</text>
+      <text x="${padL - 8}" y="${padT + plotH / 2 + 4}" text-anchor="end" fill="#64748b" font-size="9.5" font-family="ui-monospace,monospace">${fmtCompact(Math.round(maxVal / 2))}</text>
+      <text x="${padL - 8}" y="${H - padB + 4}" text-anchor="end" fill="#64748b" font-size="9.5" font-family="ui-monospace,monospace">0</text>
+    `;
+
+    llm.forEach((s, idx) => {
+      const x = padL + idx * stepX + (stepX - barW) / 2;
+      const hIn = (s.inputTokens / maxVal) * plotH;
+      const hCache = (s.cacheReadTokens / maxVal) * plotH;
+      const hOut = (s.outputTokens / maxVal) * plotH;
+      const tip = esc(`
+        <div class="tt-title">Paso #${s.stepIndex} · ${s.model || '-'}</div>
+        <div class="tt-line"><span>Input</span><span>${fmt(s.inputTokens)}</span></div>
+        <div class="tt-line"><span>Cache</span><span style="color:#2dd4bf">${fmt(s.cacheReadTokens)}</span></div>
+        <div class="tt-line"><span>Output</span><span style="color:#4ade80">${fmt(s.outputTokens)}</span></div>
+        ${s.toolCalls && s.toolCalls.length ? `<div class="tt-div"></div><div style="font-size:10.5px;color:#9aa7bf;">Tools: ${s.toolCalls.slice(0, 4).join(', ')}</div>` : ''}
+      `);
+      let y = H - padB;
+      if (hIn > 0) {
+        y -= hIn;
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hIn.toFixed(1)}" rx="2" fill="#60a5fa" data-tip="${tip}"/>`;
+      }
+      if (hCache > 0) {
+        y -= hCache;
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hCache.toFixed(1)}" rx="2" fill="#2dd4bf" data-tip="${tip}"/>`;
+      }
+      if (hOut > 0) {
+        y -= hOut;
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${hOut.toFixed(1)}" rx="2" fill="#4ade80" data-tip="${tip}"/>`;
+      }
+      if (llm.length <= 22 || idx % Math.ceil(llm.length / 14) === 0) {
+        html += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#64748b" font-size="9.5" font-family="ui-monospace,monospace">P${s.stepIndex}</text>`;
+      }
+    });
+
+    svg.innerHTML = html;
+    wireTips(svg);
+  }
+
+  function renderGlobal() {
+    updateSortHeaders();
+    const totIn = state.sessions.reduce((a, s) => a + s.inputTokens, 0);
+    const totOut = state.sessions.reduce((a, s) => a + s.outputTokens, 0);
+    const totCache = state.sessions.reduce((a, s) => a + s.cacheReadTokens, 0);
+    const avail = state.totalAvailableSessions || state.sessions.length;
+
+    $('gSess').textContent = `${state.sessions.length} / ${avail}`;
+    $('gInOut').textContent = fmtCompact(totIn + totOut);
+    $('gInOutSub').textContent = `In ${fmtCompact(totIn)} · Out ${fmtCompact(totOut)}`;
+    $('gAll').textContent = fmtCompact(totIn + totCache + totOut);
+    $('gCache').textContent = fmtCompact(totCache);
+
+    const aggSkills = Object.create(null);
+    for (const s of state.sessions) {
+      for (const sk of s.skills || []) {
+        if (!aggSkills[sk.name]) {
+          aggSkills[sk.name] = { name: sk.name, sessions: 0, calls: 0, allocatedTokens: 0, stepTokens: 0 };
+        }
+        aggSkills[sk.name].sessions += 1;
+        aggSkills[sk.name].calls += sk.calls;
+        aggSkills[sk.name].allocatedTokens += (sk.allocatedTokens ?? sk.stepTokens);
+        aggSkills[sk.name].stepTokens += sk.stepTokens;
+      }
+    }
+    const sortedSk = sortRows(Object.values(aggSkills), 'globalSkills', {});
+    const gSkBody = $('globalSkillsBody');
+    gSkBody.innerHTML = '';
+    if (sortedSk.length === 0) {
+      gSkBody.innerHTML = '<tr><td colspan="4" class="empty-cell">Sin skills detectadas.</td></tr>';
+    } else {
+      for (const sk of sortedSk.slice(0, 15)) {
+        const tr = document.createElement('tr');
+        tr.style.cursor = 'pointer';
+        tr.innerHTML = `
+          <td><span class="pill-tag green">${esc(sk.name)}</span></td>
+          <td class="num">${sk.sessions}</td>
+          <td class="num">${sk.calls}</td>
+          <td class="num"><strong>${fmt(sk.allocatedTokens)}</strong></td>
+        `;
+        tr.addEventListener('click', () => {
+          $('txtFilter').value = sk.name;
+          state.filter = sk.name;
+          renderSessions();
+          setSessionsOpen(true);
+        });
+        gSkBody.appendChild(tr);
+      }
+    }
+
+    const top = sortRows(state.sessions, 'topSessions', {
+      model: s => (s.models && s.models[0]) || '',
+      totalWithCacheTokens: s => s.totalWithCacheTokens ?? (s.inputTokens + s.cacheReadTokens + s.outputTokens)
+    }).slice(0, 20);
+    const topBody = $('topBody');
+    topBody.innerHTML = '';
+    if (top.length === 0) {
+      topBody.innerHTML = '<tr><td colspan="5" class="empty-cell">Sin sesiones cargadas.</td></tr>';
+    } else {
+      for (const s of top) {
+        const tr = document.createElement('tr');
+        tr.style.cursor = 'pointer';
+        const withCache = s.totalWithCacheTokens ?? (s.inputTokens + s.cacheReadTokens + s.outputTokens);
+        tr.innerHTML = `
+          <td title="${esc(s.firstPrompt)}">${esc(s.firstPrompt.slice(0, 56))}${s.firstPrompt.length > 56 ? '…' : ''}</td>
+          <td><span class="pill-tag">${esc(((s.models && s.models[0]) || '-').replace('gemini-', 'g-'))}</span></td>
+          <td class="num"><strong>${fmt(s.totalTokens)}</strong></td>
+          <td class="num" style="color:var(--violet)">${fmt(withCache)}</td>
+          <td class="num">${s.llmSteps}</td>
+        `;
+        tr.addEventListener('click', () => {
+          state.selectedId = s.id;
+          renderSessions();
+          fetchDetail(s.id);
+          setView('detail');
+        });
+        topBody.appendChild(tr);
+      }
+    }
+  }
+
+  /* =========================================================
+     COMPARE & DIAGNOSTICS LOGIC
+     ========================================================= */
+  function fmtDuration(ms) {
+    const s = Math.max(0, Math.round(Number(ms || 0) / 1000));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    const remS = s % 60;
+    if (m < 60) return `${m}m ${remS}s`;
+    const h = Math.floor(m / 60);
+    return `${h}h ${m % 60}m`;
+  }
+
+  function ensureCompareDefaults() {
+    if (state.sessions.length === 0) return;
+    if (!state.cmpIdA) {
+      state.cmpIdA = state.selectedId || state.sessions[0].id;
+    }
+    if (!state.cmpIdB) {
+      const alt = state.sessions.find(s => s.id !== state.cmpIdA);
+      state.cmpIdB = alt ? alt.id : state.sessions[0].id;
+    }
+    renderComparePickers();
+  }
+
+  function setCmpPop(which) {
+    state.cmpPopOpen = which;
+    $('popPickA').classList.toggle('open', which === 'A');
+    $('popPickB').classList.toggle('open', which === 'B');
+    $('btnPickA').setAttribute('aria-expanded', String(which === 'A'));
+    $('btnPickB').setAttribute('aria-expanded', String(which === 'B'));
+    if (which === 'A') setTimeout(() => $('txtFilterA').focus(), 30);
+    if (which === 'B') setTimeout(() => $('txtFilterB').focus(), 30);
+  }
+
+  function renderComparePickers() {
+    const sA = state.sessions.find(s => s.id === state.cmpIdA);
+    const sB = state.sessions.find(s => s.id === state.cmpIdB);
+    if (sA) {
+      $('pickAId').textContent = `#${sA.id.slice(0, 8)} · hace ${relTime(sA.updatedAt)}`;
+      $('pickAPrompt').textContent = sA.firstPrompt;
+      $('pickAModel').textContent = (sA.models && sA.models[0]) || 'sin modelo';
+      $('pickATokens').textContent = `${fmtCompact(sA.totalTokens)} In+Out`;
+    }
+    if (sB) {
+      $('pickBId').textContent = `#${sB.id.slice(0, 8)} · hace ${relTime(sB.updatedAt)}`;
+      $('pickBPrompt').textContent = sB.firstPrompt;
+      $('pickBModel').textContent = (sB.models && sB.models[0]) || 'sin modelo';
+      $('pickBTokens').textContent = `${fmtCompact(sB.totalTokens)} In+Out`;
+    }
+    renderComparePickerList('A');
+    renderComparePickerList('B');
+  }
+
+  function renderComparePickerList(side) {
+    const q = (side === 'A' ? state.cmpFilterA : state.cmpFilterB).trim().toLowerCase();
+    const curId = side === 'A' ? state.cmpIdA : state.cmpIdB;
+    const box = $(side === 'A' ? 'listPickA' : 'listPickB');
+    const list = state.sessions.filter(s => {
+      if (!q) return true;
+      const sks = (s.skills || []).map(x => x.name).join(',');
+      return s.firstPrompt.toLowerCase().includes(q)
+        || s.id.toLowerCase().includes(q)
+        || (s.models || []).join(',').toLowerCase().includes(q)
+        || sks.toLowerCase().includes(q);
+    }).slice(0, 60);
+
+    box.innerHTML = '';
+    if (list.length === 0) {
+      box.innerHTML = '<div style="text-align:center;color:var(--tx-3);padding:16px;font-size:12px;">Sin coincidencias.</div>';
+      return;
+    }
+    for (const s of list) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sess-card' + (s.id === curId ? ' active' : '');
+      const m = (s.models && s.models[0]) || 'sin modelo';
+      btn.innerHTML = `
+        <div class="sess-card-top">
+          <span class="pill-tag ${side === 'A' ? 'blue' : 'violet'}" style="font-size:10px;padding:1px 6px;">${esc(m)}</span>
+          <span>#${esc(s.id.slice(0, 8))} · hace ${relTime(s.updatedAt)}</span>
+        </div>
+        <div class="sess-card-prompt">${esc(s.firstPrompt)}</div>
+        <div class="sess-card-foot">
+          <span>In+Out <strong style="color:var(--tx)">${fmtCompact(s.totalTokens)}</strong></span>
+          <span>${s.llmSteps} pasos</span>
+        </div>
+      `;
+      btn.addEventListener('click', () => {
+        if (side === 'A') state.cmpIdA = s.id;
+        else state.cmpIdB = s.id;
+        setCmpPop(null);
+        renderComparePickers();
+        fetchCompare();
+      });
+      box.appendChild(btn);
+    }
+  }
+
+  async function fetchCompare() {
+    if (!state.cmpIdA || !state.cmpIdB) return;
+    try {
+      const qs = new URLSearchParams({
+        a: state.cmpIdA,
+        b: state.cmpIdB,
+        workflow: state.cmpWorkflowRules ? '1' : '0'
+      });
+      const res = await fetch(`/api/compare?${qs.toString()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      state.cmpData = await res.json();
+      renderCompare();
+    } catch {
+      // handled by offline banner
+    }
+  }
+
+  function renderCompare() {
+    const d = state.cmpData;
+    if (!d) return;
+
+    // 1. Verdict
+    const v = d.diff.verdict;
+    $('cmpVerdictHeadline').textContent = v.headline;
+    const vd = $('cmpVerdictDelta');
+    if (Math.abs(v.pctDiff) < 5) {
+      vd.className = 'delta flat';
+      vd.textContent = `${v.pctDiff >= 0 ? '+' : ''}${v.pctDiff}%`;
+    } else if (v.diffNet < 0) {
+      vd.className = 'delta down';
+      vd.textContent = `A ahorra ${Math.abs(v.pctDiff)}%`;
+    } else {
+      vd.className = 'delta up';
+      vd.textContent = `A gasta +${v.pctDiff}%`;
+    }
+    $('cmpVerdictReasons').innerHTML = (v.reasons || []).map(r => `
+      <div class="verdict-reason">
+        <span class="pill-tag blue" style="align-self:flex-start;font-size:10px;">${esc(r.tag)}</span>
+        <div>${esc(r.text)}</div>
+      </div>
+    `).join('');
+
+    // 2. 6 Delta Cards
+    const m = d.diff.metrics;
+    const deltaCards = [
+      { label: 'Total In + Out', a: fmtCompact(m.totalTokens.a), b: fmtCompact(m.totalTokens.b), diff: m.totalTokens.pct, unit: '%', lowerBetter: true, rawDiff: `${m.totalTokens.diff >= 0 ? '+' : ''}${fmtCompact(m.totalTokens.diff)}` },
+      { label: 'Total c/ Caché', a: fmtCompact(m.totalWithCacheTokens.a), b: fmtCompact(m.totalWithCacheTokens.b), diff: m.totalWithCacheTokens.pct, unit: '%', lowerBetter: true, rawDiff: `${m.totalWithCacheTokens.diff >= 0 ? '+' : ''}${fmtCompact(m.totalWithCacheTokens.diff)}` },
+      { label: '% Cache Hit', a: `${m.cacheHitPct.a}%`, b: `${m.cacheHitPct.b}%`, diff: m.cacheHitPct.diff, unit: ' pts', lowerBetter: false, rawDiff: 'A vs B' },
+      { label: 'Pasos LLM', a: String(m.llmSteps.a), b: String(m.llmSteps.b), diff: m.llmSteps.pct, unit: '%', lowerBetter: true, rawDiff: `${m.llmSteps.diff >= 0 ? '+' : ''}${m.llmSteps.diff} pasos` },
+      { label: 'Tokens / Paso', a: fmtCompact(m.avgNetPerStep.a), b: fmtCompact(m.avgNetPerStep.b), diff: m.avgNetPerStep.pct, unit: '%', lowerBetter: true, rawDiff: `${m.avgNetPerStep.diff >= 0 ? '+' : ''}${fmtCompact(m.avgNetPerStep.diff)}` },
+      { label: 'Duración', a: fmtDuration(m.durationMs.a), b: fmtDuration(m.durationMs.b), diff: m.durationMs.pct, unit: '%', lowerBetter: true, rawDiff: 'tiempo total' }
+    ];
+    $('cmpDeltaGrid').innerHTML = deltaCards.map(c => {
+      const isZero = c.diff === 0;
+      const isGood = c.lowerBetter ? c.diff < 0 : c.diff > 0;
+      const cls = isZero ? 'flat' : isGood ? 'down' : 'up';
+      const arrow = isZero ? '=' : c.diff > 0 ? '▲' : '▼';
+      return `
+        <div class="delta-card">
+          <div class="delta-card-head">
+            <span>${esc(c.label)}</span>
+            <span class="delta ${cls}">${arrow} ${c.diff > 0 ? '+' : ''}${c.diff}${c.unit}</span>
+          </div>
+          <div class="delta-pair">
+            <span class="va" title="Sesión A">${esc(c.a)}</span>
+            <span class="vb" title="Sesión B">vs ${esc(c.b)}</span>
+          </div>
+          <div class="delta-sub">
+            <span>A (azul) / B (violeta)</span>
+            <span>${esc(c.rawDiff)}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // 3. Overlaid Curve
+    renderCompareCurve();
+
+    // 4. Scorecards & Practices
+    renderScoreCard('A', d.a);
+    renderScoreCard('B', d.b);
+
+    // 5. Models comparison
+    renderCompareModels(d.diff.modelsDiff || []);
+
+    // 6. Tools & Skills diff
+    renderDiffTable('cmpToolsBody', d.diff.toolsDiff || [], 'tool');
+    renderDiffTable('cmpSkillsBody', d.diff.skillsDiff || [], 'skill');
+
+    // 7. Rules guide
+    renderRulesGuide(d.rulesGuide || []);
+  }
+
+  function renderCompareCurve() {
+    const d = state.cmpData;
+    const svg = $('cmpCurveSvg');
+    if (!d) return;
+    const cA = d.a.curve || [];
+    const cB = d.b.curve || [];
+    const maxTurns = Math.max(cA.length, cB.length);
+    if (maxTurns === 0) {
+      svg.innerHTML = '<text x="440" y="130" text-anchor="middle" fill="#64748b" font-size="13">Sin pasos LLM para graficar</text>';
+      $('cmpCurveInfo').textContent = '-';
+      return;
+    }
+
+    const mode = state.cmpCurveMode;
+    const pickVal = pt => mode === 'cumCache' ? pt.cumulativeWithCache : mode === 'stepNet' ? pt.stepTotal : pt.cumulativeTotal;
+    const allVals = [...cA.map(pickVal), ...cB.map(pickVal)];
+    const maxVal = Math.max(100, ...allVals);
+
+    const W = 880, H = 260, padL = 62, padR = 20, padT = 20, padB = 34;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const xOf = idx => maxTurns === 1 ? padL + plotW / 2 : padL + (idx / (maxTurns - 1)) * plotW;
+    const yOf = val => H - padB - (val / maxVal) * plotH;
+
+    let html = '';
+    [1, 0.5, 0].forEach(f => {
+      const y = padT + plotH * (1 - f);
+      html += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${f === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.055)'}" ${f > 0 ? 'stroke-dasharray="4 4"' : ''}/>`;
+      html += `<text x="${padL - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="10" font-family="ui-monospace,monospace">${fmtCompact(Math.round(maxVal * f))}</text>`;
+    });
+
+    const drawSeries = (arr, color) => {
+      if (arr.length === 0) return '';
+      const pathD = arr.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${xOf(i).toFixed(1)} ${yOf(pickVal(pt)).toFixed(1)}`).join(' ');
+      return `<path d="${pathD}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    };
+    html += drawSeries(cA, '#60a5fa');
+    html += drawSeries(cB, '#a78bfa');
+
+    const stride = Math.max(1, Math.ceil(maxTurns / 14));
+    for (let i = 0; i < maxTurns; i++) {
+      const pA = cA[i];
+      const pB = cB[i];
+      const x = xOf(i);
+      const tip = esc(`
+        <div class="tt-title">Turno LLM #${i + 1}</div>
+        ${pA ? `<div class="tt-line"><span style="color:#60a5fa">A (P${pA.stepIndex})</span><strong>${fmt(pickVal(pA))}</strong></div>` : '<div class="tt-line"><span style="color:#60a5fa">A</span><span>finalizada</span></div>'}
+        ${pB ? `<div class="tt-line"><span style="color:#a78bfa">B (P${pB.stepIndex})</span><strong>${fmt(pickVal(pB))}</strong></div>` : '<div class="tt-line"><span style="color:#a78bfa">B</span><span>finalizada</span></div>'}
+        ${pA && pB ? `<div class="tt-div"></div><div class="tt-line"><span>Delta (A-B)</span><span>${pickVal(pA) - pickVal(pB) >= 0 ? '+' : ''}${fmt(pickVal(pA) - pickVal(pB))}</span></div>` : ''}
+      `);
+      const hitW = maxTurns === 1 ? plotW : Math.max(12, plotW / maxTurns);
+      html += `<rect x="${(x - hitW / 2).toFixed(1)}" y="${padT}" width="${hitW.toFixed(1)}" height="${plotH}" fill="transparent" data-tip="${tip}"/>`;
+      if (pA && (maxTurns <= 30 || i % stride === 0 || i === cA.length - 1)) {
+        html += `<circle cx="${x.toFixed(1)}" cy="${yOf(pickVal(pA)).toFixed(1)}" r="3.6" fill="#0a0e16" stroke="#60a5fa" stroke-width="2" data-tip="${tip}"/>`;
+      }
+      if (pB && (maxTurns <= 30 || i % stride === 0 || i === cB.length - 1)) {
+        html += `<circle cx="${x.toFixed(1)}" cy="${yOf(pickVal(pB)).toFixed(1)}" r="3.6" fill="#0a0e16" stroke="#a78bfa" stroke-width="2" data-tip="${tip}"/>`;
+      }
+      if (i % stride === 0 || i === maxTurns - 1) {
+        html += `<text x="${x.toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="#9aa7bf" font-size="9.5" font-family="ui-monospace,monospace">T${i + 1}</text>`;
+      }
+    }
+
+    svg.innerHTML = html;
+    wireTips(svg);
+    $('cmpCurveInfo').textContent = `A: ${cA.length} turnos · B: ${cB.length} turnos`;
+  }
+
+  function renderScoreCard(side, sideObj) {
+    const dg = sideObj.diagnostics;
+    const gradeEl = $(`grade${side}`);
+    gradeEl.textContent = dg.grade;
+    gradeEl.className = `grade-box ${dg.status}`;
+
+    const stEl = $(`statusTag${side}`);
+    stEl.textContent = dg.status === 'good' ? 'Óptimo' : dg.status === 'warn' ? 'Mejorable' : 'Alerta';
+    stEl.className = `pill-tag ${dg.status === 'good' ? 'green' : dg.status === 'warn' ? 'amber' : 'amber'}`;
+    if (dg.status === 'bad') {
+      stEl.style.color = 'var(--red)';
+      stEl.style.background = 'var(--red-soft)';
+      stEl.style.borderColor = 'var(--red-bd)';
+    } else {
+      stEl.style.cssText = '';
+    }
+    $(`scoreText${side}`).textContent = `Puntaje: ${dg.score} / 100 · Cache Hit ${dg.cacheHitPct}%`;
+
+    const body = $(`practicesBody${side}`);
+    const renderItems = (items, isGood) => {
+      if (!items || items.length === 0) {
+        return `<div style="font-size:12px;color:var(--tx-3);padding:8px 10px;border:1px dashed var(--bd);border-radius:8px;">${isGood ? 'Sin buenas prácticas destacadas aún.' : 'Sin alertas detectadas. ¡Bien!'}</div>`;
+      }
+      return items.map(it => {
+        const cls = isGood ? 'good' : `alert-${it.severity || 'medium'}`;
+        const stepsHtml = (it.steps || []).length
+          ? `<div class="practice-steps">${it.steps.map(st => `<span class="pill-tag" style="font-size:10px;padding:1px 5px;">P${st}</span>`).join('')}</div>`
+          : '';
+        const impHtml = !isGood && it.impactTokens > 0
+          ? `<span class="pill-tag amber" style="font-size:10px;">~${fmtCompact(it.impactTokens)} tok</span>`
+          : isGood && it.impactTokens > 0
+            ? `<span class="pill-tag green" style="font-size:10px;">+${fmtCompact(it.impactTokens)} caché</span>`
+            : '';
+        return `
+          <div class="practice-item ${cls}">
+            <div class="practice-item-top">
+              <span>${isGood ? '✓' : '⚠'} ${esc(it.title)}</span>
+              ${impHtml}
+            </div>
+            <div class="practice-item-desc">${esc(it.detail)}</div>
+            ${stepsHtml}
+          </div>
+        `;
+      }).join('');
+    };
+
+    body.innerHTML = `
+      <div class="practice-group-title" style="color:var(--green);"><span>Buenas prácticas (${dg.goods.length})</span></div>
+      ${renderItems(dg.goods, true)}
+      <div class="practice-group-title" style="color:var(--amber);margin-top:8px;"><span>Alertas / Malas prácticas (${dg.alerts.length})</span></div>
+      ${renderItems(dg.alerts, false)}
+    `;
+  }
+
+  function renderCompareModels(modelsDiff) {
+    const box = $('cmpModelsBars');
+    if (!modelsDiff || modelsDiff.length === 0) {
+      box.innerHTML = '<div style="text-align:center;color:var(--tx-3);padding:16px;font-size:12px;">Sin modelos registrados.</div>';
+      return;
+    }
+    const maxV = Math.max(1, ...modelsDiff.flatMap(m => [m.tokensA, m.tokensB]));
+    box.innerHTML = modelsDiff.map(m => {
+      const wA = (m.tokensA / maxV) * 100;
+      const wB = (m.tokensB / maxV) * 100;
+      return `
+        <div class="dual-bar-row">
+          <div class="mbar-name"><span class="mbar-label" title="${esc(m.id)}">${esc(m.id)}</span></div>
+          <div class="dual-tracks">
+            <div class="dual-track"><i style="width:${wA.toFixed(1)}%;background:var(--blue);"></i></div>
+            <div class="dual-track"><i style="width:${wB.toFixed(1)}%;background:var(--violet);"></i></div>
+          </div>
+          <div class="mbar-num" style="line-height:1.45;">
+            <div style="color:var(--blue)">A: ${fmtCompact(m.tokensA)} <span>(${m.stepsA}p)</span></div>
+            <div style="color:var(--violet)">B: ${fmtCompact(m.tokensB)} <span>(${m.stepsB}p)</span></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderDiffTable(tbodyId, rows, kind) {
+    const tbody = $(tbodyId);
+    tbody.innerHTML = '';
+    if (!rows || rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">Sin ${kind === 'tool' ? 'tools' : 'skills'} registradas en estas sesiones.</td></tr>`;
+      return;
+    }
+    for (const r of rows.slice(0, 20)) {
+      const tr = document.createElement('tr');
+      const statusBadge = r.status === 'both'
+        ? '<span class="pill-tag">Ambas</span>'
+        : r.status === 'onlyA'
+          ? '<span class="pill-tag blue">Solo A</span>'
+          : '<span class="pill-tag violet">Solo B</span>';
+      const deltaCls = r.diffTokens === 0 ? 'flat' : r.diffTokens < 0 ? 'down' : 'up';
+      tr.innerHTML = `
+        <td><span class="pill-tag ${kind === 'skill' ? 'green' : 'blue'}">${esc(r.name)}</span></td>
+        <td>${statusBadge}</td>
+        <td class="num">${r.callsA} / ${r.callsB}</td>
+        <td class="num" style="color:var(--blue)">${r.tokensA ? fmtCompact(r.tokensA) : '-'}</td>
+        <td class="num" style="color:var(--violet)">${r.tokensB ? fmtCompact(r.tokensB) : '-'}</td>
+        <td class="num"><span class="delta ${deltaCls}">${r.diffTokens > 0 ? '+' : ''}${fmtCompact(r.diffTokens)}</span></td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  function renderRulesGuide(rules) {
+    $('rulesGuideBody').innerHTML = rules.map(r => `
+      <div class="rule-doc">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <strong>${esc(r.title)}</strong>
+          <span class="pill-tag ${r.category === 'workflow' ? 'violet' : 'blue'}" style="font-size:9.5px;">${r.category === 'workflow' ? 'Agentes_IA' : 'General'}</span>
+        </div>
+        <div><span style="color:var(--green);font-weight:600;">✓ Buena:</span> ${esc(r.goodThreshold)}</div>
+        <div><span style="color:var(--amber);font-weight:600;">⚠ Alerta:</span> ${esc(r.badThreshold)}</div>
+        <div style="color:var(--tx-3);">${esc(r.why)}</div>
+      </div>
+    `).join('');
+  }
+
+  /* =========================================================
+     EVENT WIRING
+     ========================================================= */
+  document.querySelectorAll('.nav-item').forEach(btn => {
+    btn.addEventListener('click', () => setView(btn.dataset.view));
+  });
+
+  $('btnCollapseRail').addEventListener('click', () => {
+    const collapsed = $('appFrame').classList.toggle('collapsed');
+    $('btnCollapseRail').style.transform = collapsed ? 'rotate(180deg)' : '';
+  });
+
+  $('railSessionBtn').addEventListener('click', () => setView('detail'));
+
+  $('btnSessions').addEventListener('click', e => {
+    e.stopPropagation();
+    setSessionsOpen(!state.sessionsOpen);
+  });
+  $('btnOpenSessionsFromDetail').addEventListener('click', e => {
+    e.stopPropagation();
+    setSessionsOpen(true);
+  });
+  $('sessionsPop').addEventListener('click', e => e.stopPropagation());
+  $('cmpPickerA').addEventListener('click', e => e.stopPropagation());
+  $('cmpPickerB').addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', () => {
+    if (state.sessionsOpen) setSessionsOpen(false);
+    if (state.cmpPopOpen) setCmpPop(null);
+  });
+
+  $('btnPickA').addEventListener('click', () => setCmpPop(state.cmpPopOpen === 'A' ? null : 'A'));
+  $('btnPickB').addEventListener('click', () => setCmpPop(state.cmpPopOpen === 'B' ? null : 'B'));
+  $('txtFilterA').addEventListener('input', e => { state.cmpFilterA = e.target.value; renderComparePickerList('A'); });
+  $('txtFilterB').addEventListener('input', e => { state.cmpFilterB = e.target.value; renderComparePickerList('B'); });
+  $('btnSwapAB').addEventListener('click', () => {
+    const tmp = state.cmpIdA;
+    state.cmpIdA = state.cmpIdB;
+    state.cmpIdB = tmp;
+    renderComparePickers();
+    fetchCompare();
+  });
+  $('chkWorkflowRules').addEventListener('change', e => {
+    state.cmpWorkflowRules = e.target.checked;
+    fetchCompare();
+  });
+  document.querySelectorAll('[data-cmp-curve]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-cmp-curve]').forEach(b => b.classList.toggle('active', b === btn));
+      state.cmpCurveMode = btn.dataset.cmpCurve;
+      renderCompareCurve();
+    });
+  });
+  $('btnOpenDetailA').addEventListener('click', () => {
+    if (!state.cmpIdA) return;
+    state.selectedId = state.cmpIdA;
+    renderSessions();
+    fetchDetail(state.cmpIdA);
+    setView('detail');
+  });
+  $('btnOpenDetailB').addEventListener('click', () => {
+    if (!state.cmpIdB) return;
+    state.selectedId = state.cmpIdB;
+    renderSessions();
+    fetchDetail(state.cmpIdB);
+    setView('detail');
+  });
+  $('btnCmpAsk').addEventListener('click', async () => {
+    if (!state.cmpIdA || !state.cmpIdB) return;
+    const btn = $('btnCmpAsk');
+    const out = $('cmpAskOut');
+    const meta = $('cmpAskMeta');
+    btn.disabled = true;
+    btn.textContent = 'Analizando con agy liviano…';
+    meta.textContent = 'Ejecutando…';
+    meta.className = 'pill-tag amber';
+    out.className = 'ask-output visible';
+    out.textContent = 'Consultando modelo liviano en segundo plano…';
+    try {
+      const res = await fetch('/api/compare-ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idA: state.cmpIdA,
+          idB: state.cmpIdB,
+          prompt: $('txtCmpAsk').value.trim(),
+          includeWorkflowRules: state.cmpWorkflowRules
+        })
+      });
+      const data = await res.json();
+      if (data.ok && data.stdout) {
+        out.textContent = data.stdout;
+        meta.textContent = `${data.model || 'agy'} · ${((data.durationMs || 0) / 1000).toFixed(1)}s`;
+        meta.className = 'pill-tag green';
+      } else {
+        out.textContent = data.stderr || data.error || 'No se pudo obtener respuesta del modelo.';
+        meta.textContent = 'Error';
+        meta.className = 'pill-tag amber';
+      }
+    } catch (err) {
+      out.textContent = `Error al contactar el servidor: ${err.message}`;
+      meta.textContent = 'Error';
+      meta.className = 'pill-tag amber';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ Comparar A vs B con agy liviano';
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    const tag = document.activeElement && document.activeElement.tagName;
+    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    if (e.key === 'Escape') {
+      if (state.sessionsOpen) {
+        setSessionsOpen(false);
+        $('btnSessions').focus();
+      }
+      if (state.cmpPopOpen) setCmpPop(null);
+    } else if (!typing && (e.key === 'k' || e.key === 'K' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'))) {
+      e.preventDefault();
+      setSessionsOpen(!state.sessionsOpen);
+    }
+  });
+
+  $('txtFilter').addEventListener('input', e => {
+    state.filter = e.target.value;
+    renderSessions();
+  });
+  $('btnClearFilter').addEventListener('click', () => {
+    $('txtFilter').value = '';
+    state.filter = '';
+    renderSessions();
+    $('txtFilter').focus();
+  });
+
+  document.querySelectorAll('[data-sess-limit]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-sess-limit]').forEach(b => b.classList.toggle('active', b === btn));
+      state.limit = btn.dataset.sessLimit;
+      fetchSessions();
+    });
+  });
+
+  document.querySelectorAll('[data-dash-limit]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-dash-limit]').forEach(b => b.classList.toggle('active', b === btn));
+      state.dashLimit = btn.dataset.dashLimit;
+      fetchDashboard();
+    });
+  });
+
+  document.querySelectorAll('[data-gran]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-gran]').forEach(b => b.classList.toggle('active', b === btn));
+      state.dashGran = btn.dataset.gran;
+      fetchDashboard();
+    });
+  });
+
+  document.querySelectorAll('[data-pmetric]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-pmetric]').forEach(b => b.classList.toggle('active', b === btn));
+      state.periodMetric = btn.dataset.pmetric;
+      if (state.dashboard) renderPeriodChart(state.dashboard.periods || []);
+    });
+  });
+
+  document.querySelectorAll('[data-mgroup]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-mgroup]').forEach(b => b.classList.toggle('active', b === btn));
+      state.modelGroup = btn.dataset.mgroup;
+      if (state.dashboard) renderModelsSection(state.dashboard.models || []);
+    });
+  });
+
+  document.querySelectorAll('[data-mmetric]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-mmetric]').forEach(b => b.classList.toggle('active', b === btn));
+      state.modelMetric = btn.dataset.mmetric;
+      if (state.dashboard) renderModelsSection(state.dashboard.models || []);
+    });
+  });
+
+  $('chkShowUnused').addEventListener('change', e => {
+    state.showUnusedModels = e.target.checked;
+    if (state.dashboard) renderModelsSection(state.dashboard.models || []);
+  });
+
+  document.querySelectorAll('[data-step-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-step-filter]').forEach(b => b.classList.toggle('active', b === btn));
+      state.stepFilter = btn.dataset.stepFilter;
+      if (state.currentDetail) renderStepsTable(state.currentDetail.steps || []);
+    });
+  });
+
+  $('btnCopySessId').addEventListener('click', async () => {
+    if (!state.selectedId) return;
+    try {
+      await navigator.clipboard.writeText(state.selectedId);
+      const btn = $('btnCopySessId');
+      btn.textContent = '✓ Copiado';
+      setTimeout(() => { btn.textContent = 'Copiar ID'; }, 1400);
+    } catch {
+      // clipboard blocked
+    }
+  });
+
+  $('btnLiveToggle').addEventListener('click', () => {
+    state.live = !state.live;
+    setLiveStatus(state.live ? 'live' : 'paused', state.live ? 'LIVE · 2s' : 'PAUSADO');
+  });
+
+  $('btnRefreshNow').addEventListener('click', async () => {
+    const btn = $('btnRefreshNow');
+    btn.classList.add('spinning');
+    await Promise.all([fetchSessions(), fetchDashboard()]);
+    setTimeout(() => btn.classList.remove('spinning'), 350);
+  });
+
+  $('btnSyncModels').addEventListener('click', async () => {
+    const btn = $('btnSyncModels');
+    btn.disabled = true;
+    btn.classList.add('spinning');
+    await fetchDashboard({ refreshModels: true });
+    btn.disabled = false;
+    btn.classList.remove('spinning');
+  });
+
+  document.querySelectorAll('table.tbl[data-table] th[data-sort]').forEach(th => {
+    th.addEventListener('click', () => {
+      const tbl = th.closest('table.tbl[data-table]');
+      const tKey = tbl.dataset.table;
+      const key = th.dataset.sort;
+      const cur = state.sort[tKey] || { key, dir: 'desc' };
+      state.sort[tKey] = { key, dir: cur.key === key ? (cur.dir === 'desc' ? 'asc' : 'desc') : 'desc' };
+      if (tKey === 'globalSkills' || tKey === 'topSessions') {
+        renderGlobal();
+      } else if (tKey === 'dashModels' && state.dashboard) {
+        renderModelsSection(state.dashboard.models || []);
+        updateSortHeaders();
+      } else if (state.currentDetail) {
+        renderDetail(state.currentDetail);
+      }
+    });
+  });
+
+  function startTimer() {
+    if (state.timer) clearInterval(state.timer);
+    state.timer = setInterval(() => {
+      if (!state.live) return;
+      fetchSessions();
+      if (state.activeView === 'dashboard' && Date.now() - state.lastDashMs > 6000) {
+        fetchDashboard();
+      }
+    }, 2000);
+  }
+
+  fetchSessions();
+  fetchDashboard();
+  startTimer();
+})();
+</script>
+</body>
+</html>
