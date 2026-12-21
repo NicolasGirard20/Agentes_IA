@@ -56,19 +56,244 @@ function extractSkillsFromToolCall(tc) {
   return Array.from(found);
 }
 
+function unquoteArg(val) {
+  if (val === undefined || val === null) return '';
+  if (typeof val !== 'string') return String(val);
+  const trimmed = val.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      return typeof parsed === 'string' ? parsed : String(parsed);
+    } catch {
+      return trimmed.slice(1, -1);
+    }
+  }
+  return trimmed;
+}
+
+function countTextLines(val) {
+  const s = unquoteArg(val);
+  if (!s) return 0;
+  return s.split(/\r?\n/).length;
+}
+
+function getShortFilePath(normPath) {
+  if (!normPath) return '';
+  const parts = normPath.split('/').filter(Boolean);
+  if (parts.length <= 2) return normPath;
+  return `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
+}
+
 function extractToolDetail(tc) {
   const name = tc && tc.name ? String(tc.name) : 'unknown';
   const args = tc && tc.args && typeof tc.args === 'object' ? tc.args : {};
-  const rawPath = args.Path || args.path || args.file_path || args.TargetFile || args.AbsolutePath || '';
+  const rawPath = unquoteArg(args.Path || args.path || args.file_path || args.TargetFile || args.AbsolutePath || '');
   const normPath = rawPath ? String(rawPath).replace(/[\\/]+/g, '/') : '';
-  const startLine = args.StartLine ?? args.start_line ?? '';
-  const endLine = args.EndLine ?? args.end_line ?? '';
+  const startLine = unquoteArg(args.StartLine ?? args.start_line ?? '');
+  const endLine = unquoteArg(args.EndLine ?? args.end_line ?? '');
   const range = (startLine !== '' || endLine !== '') ? `${startLine}-${endLine}` : 'full';
   const lower = name.toLowerCase();
   const isRead = /read_file|view_file|grep_search|find_by_name|list_dir|search/.test(lower);
   const isWrite = /write_file|edit_file|replace_file|multi_replace/.test(lower);
   const isSubagent = /invoke_subagent|run_workflow|swarm/.test(lower);
-  return { name, path: normPath, range, isRead, isWrite, isSubagent };
+  const detail = { name, path: normPath, range, isRead, isWrite, isSubagent };
+
+  if (lower === 'run_command') {
+    detail.command = unquoteArg(args.CommandLine || args.command || args.cmd || '');
+    detail.toolSummary = unquoteArg(args.toolSummary || args.summary || '');
+  } else if (lower === 'search_web') {
+    detail.query = unquoteArg(args.query || args.Query || '');
+    detail.domain = unquoteArg(args.domain || args.Domain || '');
+  } else if (lower === 'edit_file' || lower === 'replace_file' || lower === 'multi_replace') {
+    const tgt = unquoteArg(args.Target || '');
+    const rep = unquoteArg(args.Replacement || '');
+    if (tgt || rep) {
+      detail.linesRemoved = tgt ? countTextLines(tgt) : 0;
+      detail.linesAdded = rep ? countTextLines(rep) : 0;
+    } else if (args.Edits !== undefined) {
+      const editsVal = typeof args.Edits === 'string' ? (() => { try { return JSON.parse(args.Edits); } catch { return []; } })() : args.Edits;
+      if (Array.isArray(editsVal)) {
+        detail.linesRemoved = editsVal.reduce((sum, e) => sum + countTextLines(e && e.Target), 0);
+        detail.linesAdded = editsVal.reduce((sum, e) => sum + countTextLines(e && e.Replacement), 0);
+      }
+    }
+  } else if (lower === 'write_file') {
+    const content = unquoteArg(args.Content || '');
+    if (content) detail.linesAdded = countTextLines(content);
+  } else {
+    detail.genericLabel = normPath
+      || unquoteArg(args.query || args.Query || args.Url || args.url || args.Role || args.ToolName || args.ServerName || '');
+  }
+  return detail;
+}
+
+function buildToolSummary(toolName, records) {
+  if (!Array.isArray(records) || records.length === 0) return null;
+  const lower = toolName.toLowerCase();
+
+  if (lower === 'read_file' || lower === 'view_file') {
+    const byFile = new Map();
+    let totalRangeEntries = 0;
+    for (const r of records) {
+      const p = r.detail.path || '(sin ruta)';
+      if (!byFile.has(p)) {
+        byFile.set(p, {
+          path: p,
+          fileName: getShortFilePath(p) || p,
+          count: 0,
+          rangesMap: new Map(),
+          allocatedTokens: 0,
+          injectedTokensEst: 0
+        });
+      }
+      const f = byFile.get(p);
+      f.count += 1;
+      const rng = r.detail.range && r.detail.range !== 'full' ? r.detail.range : 'completo';
+      f.rangesMap.set(rng, (f.rangesMap.get(rng) || 0) + 1);
+      f.allocatedTokens += r.allocatedTokens;
+      f.injectedTokensEst += r.injectedTokensEst;
+      totalRangeEntries += 1;
+    }
+    const items = Array.from(byFile.values())
+      .map(f => ({
+        path: f.path,
+        fileName: f.fileName,
+        count: f.count,
+        ranges: Array.from(f.rangesMap.entries()).map(([range, count]) => ({ range, count })),
+        allocatedTokens: Math.round(f.allocatedTokens),
+        injectedTokensEst: Math.round(f.injectedTokensEst)
+      }))
+      .sort((a, b) => (b.count - a.count) || (b.allocatedTokens - a.allocatedTokens) || a.path.localeCompare(b.path));
+    return {
+      kind: 'files',
+      mode: 'read',
+      uniqueCount: items.length,
+      totalCalls: totalRangeEntries,
+      items
+    };
+  }
+
+  if (/^(edit_file|write_file|replace_file|multi_replace)/i.test(lower)) {
+    const byFile = new Map();
+    for (const r of records) {
+      const p = r.detail.path || '(sin ruta)';
+      if (!byFile.has(p)) {
+        byFile.set(p, {
+          path: p,
+          fileName: getShortFilePath(p) || p,
+          count: 0,
+          rangesMap: new Map(),
+          linesAdded: 0,
+          linesRemoved: 0,
+          allocatedTokens: 0,
+          injectedTokensEst: 0
+        });
+      }
+      const f = byFile.get(p);
+      f.count += 1;
+      if (r.detail.range && r.detail.range !== 'full') {
+        f.rangesMap.set(r.detail.range, (f.rangesMap.get(r.detail.range) || 0) + 1);
+      }
+      f.linesAdded += Number(r.detail.linesAdded) || 0;
+      f.linesRemoved += Number(r.detail.linesRemoved) || 0;
+      f.allocatedTokens += r.allocatedTokens;
+      f.injectedTokensEst += r.injectedTokensEst;
+    }
+    const items = Array.from(byFile.values())
+      .map(f => ({
+        path: f.path,
+        fileName: f.fileName,
+        count: f.count,
+        ranges: Array.from(f.rangesMap.entries()).map(([range, count]) => ({ range, count })),
+        linesAdded: f.linesAdded,
+        linesRemoved: f.linesRemoved,
+        allocatedTokens: Math.round(f.allocatedTokens),
+        injectedTokensEst: Math.round(f.injectedTokensEst)
+      }))
+      .sort((a, b) => (b.count - a.count) || (b.allocatedTokens - a.allocatedTokens) || a.path.localeCompare(b.path));
+    return {
+      kind: 'files',
+      mode: lower === 'write_file' ? 'write' : 'edit',
+      uniqueCount: items.length,
+      totalCalls: records.length,
+      items
+    };
+  }
+
+  if (lower === 'run_command') {
+    const items = records.map(r => ({
+      stepIndex: r.stepIndex,
+      command: r.detail.command || '(sin comando)',
+      toolSummary: r.detail.toolSummary || '',
+      allocatedTokens: Math.round(r.allocatedTokens),
+      injectedTokensEst: Math.round(r.injectedTokensEst)
+    }));
+    const totalAllocated = items.reduce((s, x) => s + x.allocatedTokens, 0);
+    const totalInjected = items.reduce((s, x) => s + x.injectedTokensEst, 0);
+    return {
+      kind: 'commands',
+      totalCalls: items.length,
+      totalAllocated,
+      totalInjected,
+      items
+    };
+  }
+
+  if (lower === 'search_web') {
+    const byQuery = new Map();
+    for (const r of records) {
+      const q = (r.detail.query || '').trim() || '(sin consulta)';
+      const d = (r.detail.domain || '').trim();
+      const key = `${q}||${d}`;
+      if (!byQuery.has(key)) {
+        byQuery.set(key, {
+          query: q,
+          domain: d,
+          count: 0,
+          steps: [],
+          allocatedTokens: 0,
+          injectedTokensEst: 0
+        });
+      }
+      const entry = byQuery.get(key);
+      entry.count += 1;
+      entry.steps.push(r.stepIndex);
+      entry.allocatedTokens += r.allocatedTokens;
+      entry.injectedTokensEst += r.injectedTokensEst;
+    }
+    const items = Array.from(byQuery.values()).map(x => ({
+      ...x,
+      allocatedTokens: Math.round(x.allocatedTokens),
+      injectedTokensEst: Math.round(x.injectedTokensEst)
+    }));
+    return {
+      kind: 'searches',
+      uniqueCount: items.length,
+      totalCalls: records.length,
+      items
+    };
+  }
+
+  const byLabel = new Map();
+  for (const r of records) {
+    const lbl = (r.detail.genericLabel || '').trim();
+    if (!lbl) continue;
+    if (!byLabel.has(lbl)) {
+      byLabel.set(lbl, { label: lbl.slice(0, 180), count: 0, allocatedTokens: 0 });
+    }
+    const entry = byLabel.get(lbl);
+    entry.count += 1;
+    entry.allocatedTokens += r.allocatedTokens;
+  }
+  const items = Array.from(byLabel.values())
+    .map(x => ({ ...x, allocatedTokens: Math.round(x.allocatedTokens) }))
+    .sort((a, b) => (b.count - a.count) || (b.allocatedTokens - a.allocatedTokens))
+    .slice(0, 40);
+  return {
+    kind: 'generic',
+    totalCalls: records.length,
+    items
+  };
 }
 
 function parseTranscript(transcriptPath, options = {}) {
@@ -88,11 +313,13 @@ function parseTranscript(transcriptPath, options = {}) {
   const modelBreakdownMap = Object.create(null);
   const toolCounts = Object.create(null);
   const toolsMap = Object.create(null);
+  const toolRecordsMap = includeSteps ? Object.create(null) : null;
   const skillsMap = Object.create(null);
   const bucketsMap = Object.create(null);
   const steps = includeSteps ? [] : null;
   let pendingSkills = [];
   let pendingTools = [];
+  let pendingToolCallRefs = [];
   let lastLlmStepRef = null;
 
   function ensureMetric(map, name) {
@@ -130,6 +357,7 @@ function parseTranscript(transcriptPath, options = {}) {
     if (ev.type === 'USER_INPUT') {
       pendingSkills = [];
       pendingTools = [];
+      pendingToolCallRefs = [];
       lastLlmStepRef = null;
       const text = cleanPromptText(ev.content);
       if (!firstPrompt && text) firstPrompt = text;
@@ -171,6 +399,12 @@ function parseTranscript(transcriptPath, options = {}) {
         const share = Math.round(est / pendingTools.length);
         for (const tl of pendingTools) {
           ensureMetric(toolsMap, tl).injectedTokensEst += share;
+        }
+      }
+      if (includeSteps && pendingToolCallRefs.length > 0) {
+        const callShare = est / pendingToolCallRefs.length;
+        for (const ref of pendingToolCallRefs) {
+          ref.injectedTokensEst += callShare;
         }
       }
       continue;
@@ -227,21 +461,34 @@ function parseTranscript(transcriptPath, options = {}) {
       const stepSkillsSet = new Set();
       const stepToolsSet = new Set();
       const stepToolDetails = [];
-      const tools = Array.isArray(ev.tool_calls)
-        ? ev.tool_calls.map(tc => {
-            const detail = extractToolDetail(tc);
-            const name = detail.name;
-            if (includeSteps) stepToolDetails.push(detail);
-            toolCounts[name] = (toolCounts[name] || 0) + 1;
-            stepToolsSet.add(name);
-            ensureMetric(toolsMap, name).calls += 1;
-            for (const sk of extractSkillsFromToolCall(tc)) {
-              stepSkillsSet.add(sk);
-              ensureMetric(skillsMap, sk).calls += 1;
-            }
-            return name;
-          })
-        : [];
+      const currentCallRefs = [];
+      const rawToolCalls = Array.isArray(ev.tool_calls) ? ev.tool_calls : [];
+      const callTokShare = rawToolCalls.length > 0 ? (inTok + outTok) / rawToolCalls.length : 0;
+      const stepIdxVal = ev.step_index ?? totalSteps - 1;
+      const tools = rawToolCalls.map(tc => {
+        const detail = extractToolDetail(tc);
+        const name = detail.name;
+        if (includeSteps) {
+          stepToolDetails.push(detail);
+          const rec = {
+            stepIndex: stepIdxVal,
+            detail,
+            allocatedTokens: callTokShare,
+            injectedTokensEst: 0
+          };
+          if (!toolRecordsMap[name]) toolRecordsMap[name] = [];
+          toolRecordsMap[name].push(rec);
+          currentCallRefs.push(rec);
+        }
+        toolCounts[name] = (toolCounts[name] || 0) + 1;
+        stepToolsSet.add(name);
+        ensureMetric(toolsMap, name).calls += 1;
+        for (const sk of extractSkillsFromToolCall(tc)) {
+          stepSkillsSet.add(sk);
+          ensureMetric(skillsMap, sk).calls += 1;
+        }
+        return name;
+      });
 
       const stepSkills = Array.from(stepSkillsSet);
       const skillTokShare = stepSkills.length > 0 ? (inTok + outTok) / stepSkills.length : 0;
@@ -267,6 +514,7 @@ function parseTranscript(transcriptPath, options = {}) {
       }
       pendingSkills = stepSkills;
       pendingTools = stepTools;
+      pendingToolCallRefs = includeSteps ? currentCallRefs : [];
 
       if (includeSteps) {
         const stepObj = {
@@ -302,7 +550,11 @@ function parseTranscript(transcriptPath, options = {}) {
     .sort((a, b) => b.allocatedTokens - a.allocatedTokens);
 
   const skills = finalizeMetrics(skillsMap);
-  const tools = finalizeMetrics(toolsMap);
+  const tools = finalizeMetrics(toolsMap).map(t => {
+    if (!includeSteps) return t;
+    const summary = buildToolSummary(t.name, toolRecordsMap[t.name]);
+    return summary ? { ...t, summary } : t;
+  });
   const totalTokens = inputTokens + outputTokens;
   const totalWithCacheTokens = inputTokens + cacheReadTokens + outputTokens;
   const durationMs = firstEventAt && lastEventAt

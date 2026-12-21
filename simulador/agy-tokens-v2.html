@@ -1236,6 +1236,151 @@
     background: var(--blue);
   }
 
+  /* CLICKABLE TOOL ROWS & CENTRALIZED SUMMARY PANEL */
+  table.tbl tbody tr.tool-row-clickable {
+    cursor: pointer;
+  }
+  table.tbl tbody tr.tool-row-clickable:hover {
+    background: rgba(96, 165, 250, 0.09);
+  }
+  table.tbl tbody tr.tool-row-clickable.is-expanded {
+    background: rgba(96, 165, 250, 0.12);
+  }
+  table.tbl tbody tr.tool-row-clickable.is-expanded td {
+    border-bottom-color: rgba(96, 165, 250, 0.25);
+  }
+  .tool-name-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .tool-chev {
+    display: inline-block;
+    font-size: 10px;
+    color: var(--tx-3);
+    transition: transform .15s ease, color .15s ease;
+    width: 10px;
+    text-align: center;
+  }
+  tr.tool-row-clickable.is-expanded .tool-chev {
+    transform: rotate(90deg);
+    color: var(--blue);
+  }
+  table.tbl tbody tr.tool-detail-row:hover {
+    background: transparent !important;
+  }
+  table.tbl tbody tr.tool-detail-row > td {
+    padding: 12px 16px 16px;
+    background: rgba(6, 9, 15, 0.65);
+    border-bottom: 1px solid var(--bd);
+  }
+  .tool-summary-panel {
+    max-width: 820px;
+    margin: 0 auto;
+    border: 1px solid var(--bd);
+    border-radius: var(--r-md);
+    background: rgba(13, 18, 30, 0.92);
+    overflow: hidden;
+  }
+  .tool-summary-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--bd-soft);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .tool-summary-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--tx);
+    min-width: 0;
+  }
+  .tool-summary-meta {
+    font-size: 11px;
+    color: var(--tx-3);
+    white-space: nowrap;
+  }
+  .tool-summary-list {
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .tool-sum-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.045);
+    background: rgba(7, 10, 17, 0.6);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .tool-sum-main {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .tool-sum-path {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--tx);
+    word-break: break-all;
+  }
+  .tool-sum-cmd {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--tx);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .tool-sum-sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--tx-3);
+  }
+  .tool-sum-stats {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .tool-range-chip {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--tx-2);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .tool-sum-empty {
+    padding: 14px 12px;
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--tx-3);
+    font-style: italic;
+  }
+
   /* FLOATING TOOLTIP */
   .tooltip {
     position: fixed;
@@ -2081,6 +2226,30 @@
         <div class="card">
           <div class="card-head">
             <div class="card-title-wrap">
+              <h2 class="card-title">Tokens por Tools (Sesión actual)</h2>
+              <span class="card-sub">Prorrateo In+Out por paso · clic en una tool para desplegar su resumen</span>
+            </div>
+            <span id="toolsSessTag" class="pill-tag blue">-</span>
+          </div>
+          <div class="tbl-wrap h-tall">
+            <table class="tbl" data-table="tools">
+              <thead>
+                <tr>
+                  <th data-sort="name">Tool</th>
+                  <th class="num" data-sort="calls">Usos</th>
+                  <th class="num" data-sort="stepsCount">Pasos</th>
+                  <th class="num" data-sort="allocatedTokens">Tokens</th>
+                  <th class="num" data-sort="injectedTokensEst">~Salida</th>
+                </tr>
+              </thead>
+              <tbody id="toolsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
               <h2 class="card-title">Pasos en <code>transcript.jsonl</code></h2>
               <span class="card-sub">Registro cronológico de entradas de usuario y respuestas del modelo</span>
             </div>
@@ -2135,52 +2304,26 @@
           </div>
         </div>
 
-        <div class="bento-equal">
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title-wrap">
-                <h2 class="card-title">Tokens por Tools (Sesión actual)</h2>
-                <span class="card-sub">Prorrateo In+Out por paso + estimación de salida devuelta</span>
-              </div>
-              <span id="toolsSessTag" class="pill-tag blue">-</span>
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Skills más usadas (Histórico)</h2>
+              <span class="card-sub">Clic en una fila para filtrar sesiones por esa skill</span>
             </div>
-            <div class="tbl-wrap h-med">
-              <table class="tbl" data-table="tools">
-                <thead>
-                  <tr>
-                    <th data-sort="name">Tool</th>
-                    <th class="num" data-sort="calls">Usos</th>
-                    <th class="num" data-sort="stepsCount">Pasos</th>
-                    <th class="num" data-sort="allocatedTokens">Tokens</th>
-                    <th class="num" data-sort="injectedTokensEst">~Salida</th>
-                  </tr>
-                </thead>
-                <tbody id="toolsBody"></tbody>
-              </table>
-            </div>
+            <span class="pill-tag green">Global</span>
           </div>
-
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title-wrap">
-                <h2 class="card-title">Skills más usadas (Histórico)</h2>
-                <span class="card-sub">Clic en una fila para filtrar sesiones por esa skill</span>
-              </div>
-              <span class="pill-tag green">Global</span>
-            </div>
-            <div class="tbl-wrap h-med">
-              <table class="tbl" data-table="globalSkills">
-                <thead>
-                  <tr>
-                    <th data-sort="name">Skill</th>
-                    <th class="num" data-sort="sessions">Sesiones</th>
-                    <th class="num" data-sort="calls">Llamadas</th>
-                    <th class="num" data-sort="allocatedTokens">Tokens</th>
-                  </tr>
-                </thead>
-                <tbody id="globalSkillsBody"></tbody>
-              </table>
-            </div>
+          <div class="tbl-wrap h-med">
+            <table class="tbl" data-table="globalSkills">
+              <thead>
+                <tr>
+                  <th data-sort="name">Skill</th>
+                  <th class="num" data-sort="sessions">Sesiones</th>
+                  <th class="num" data-sort="calls">Llamadas</th>
+                  <th class="num" data-sort="allocatedTokens">Tokens</th>
+                </tr>
+              </thead>
+              <tbody id="globalSkillsBody"></tbody>
+            </table>
           </div>
         </div>
 
@@ -2469,8 +2612,8 @@
       sub: 'Inspección paso a paso de tokens, caché, skills y transcript'
     },
     global: {
-      title: 'Tools & Resumen Global',
-      sub: 'Desglose por tools de la sesión activa y ranking acumulado'
+      title: 'Resumen Global',
+      sub: 'Skills históricas y ranking acumulado de sesiones'
     },
     compare: {
       title: 'Comparar & Diagnóstico',
@@ -2492,6 +2635,7 @@
     modelMetric: 'totalTokens',
     showUnusedModels: true,
     stepFilter: 'all',
+    expandedTool: null,
     cmpIdA: null,
     cmpIdB: null,
     cmpData: null,
@@ -2650,6 +2794,8 @@
     try {
       const res = await fetch(`/api/sessions/${encodeURIComponent(id)}`, { cache: 'no-store' });
       if (!res.ok) return;
+      const prevId = state.currentDetail && state.currentDetail.id;
+      if (id !== prevId) state.expandedTool = null;
       state.currentDetail = await res.json();
       renderDetail(state.currentDetail);
       renderRailSession();
@@ -3208,34 +3354,214 @@
       }
     }
 
+    renderToolsTable(d.tools || []);
+
+    renderStepsTable(d.steps || []);
+  }
+
+  function renderToolSummaryHtml(tl) {
+    const sum = tl && tl.summary;
+    if (!sum) {
+      return `
+        <div class="tool-summary-panel">
+          <div class="tool-summary-head">
+            <div class="tool-summary-title">
+              <span class="pill-tag blue">${esc(tl.name)}</span>
+              <span>Resumen detallado</span>
+            </div>
+          </div>
+          <div class="tool-sum-empty">Reiniciá <code>agy-tokens-server.js</code> para habilitar el resumen detallado de esta tool.</div>
+        </div>`;
+    }
+
+    let metaText = `${sum.totalCalls || tl.calls} llamadas`;
+    let bodyHtml = '';
+
+    if (sum.kind === 'files') {
+      const modeLabel = sum.mode === 'read' ? 'Archivos leídos' : (sum.mode === 'write' ? 'Archivos escritos' : 'Archivos editados');
+      metaText = `${sum.uniqueCount} archivo${sum.uniqueCount === 1 ? '' : 's'} · ${sum.totalCalls} ${sum.totalCalls === 1 ? 'vez' : 'veces'}`;
+      if (!sum.items || sum.items.length === 0) {
+        bodyHtml = '<div class="tool-sum-empty">Sin archivos registrados.</div>';
+      } else {
+        bodyHtml = sum.items.map(it => {
+          const rangeChips = (it.ranges || []).map(r => {
+            const label = r.count > 1 ? `${r.range} (×${r.count})` : r.range;
+            return `<span class="tool-range-chip">${esc(label)}</span>`;
+          }).join('');
+          const lineDiff = (it.linesAdded || it.linesRemoved)
+            ? `<span style="color:var(--green)">+${it.linesAdded || 0}</span>${it.linesRemoved ? ` <span style="color:var(--rose, #fb7185)">-${it.linesRemoved}</span>` : ''} lín.`
+            : '';
+          return `
+            <div class="tool-sum-item">
+              <div class="tool-sum-main">
+                <div class="tool-sum-path" title="${esc(it.path)}">${esc(it.fileName || it.path)}</div>
+                <div class="tool-sum-sub">
+                  ${rangeChips}
+                  ${lineDiff ? `<span>${lineDiff}</span>` : ''}
+                </div>
+              </div>
+              <div class="tool-sum-stats">
+                <span class="pill-tag ${sum.mode === 'read' ? 'blue' : 'violet'}" style="font-size:10.5px;padding:1px 7px;">${it.count}×</span>
+                <span style="color:var(--tx-2)" title="Tokens prorrateados">${fmt(it.allocatedTokens)} tok</span>
+              </div>
+            </div>`;
+        }).join('');
+      }
+      return `
+        <div class="tool-summary-panel">
+          <div class="tool-summary-head">
+            <div class="tool-summary-title">
+              <span class="pill-tag blue">${esc(tl.name)}</span>
+              <span>${modeLabel}</span>
+            </div>
+            <span class="tool-summary-meta">${esc(metaText)}</span>
+          </div>
+          <div class="tool-summary-list">${bodyHtml}</div>
+        </div>`;
+    }
+
+    if (sum.kind === 'commands') {
+      metaText = `${sum.totalCalls} comando${sum.totalCalls === 1 ? '' : 's'} · ${fmt(sum.totalAllocated)} tok (prorrat.)`;
+      if (!sum.items || sum.items.length === 0) {
+        bodyHtml = '<div class="tool-sum-empty">Sin comandos registrados.</div>';
+      } else {
+        bodyHtml = sum.items.map(it => {
+          const cmdShort = it.command.length > 260 ? `${it.command.slice(0, 260)}…` : it.command;
+          return `
+            <div class="tool-sum-item">
+              <div class="tool-sum-main">
+                <div class="tool-sum-cmd" title="${esc(it.command)}">${esc(cmdShort)}</div>
+                <div class="tool-sum-sub">
+                  <span class="tool-range-chip">#${it.stepIndex}</span>
+                  ${it.toolSummary ? `<span>${esc(it.toolSummary)}</span>` : ''}
+                </div>
+              </div>
+              <div class="tool-sum-stats">
+                <span style="color:var(--tx)" title="Tokens In+Out prorrateados del paso"><strong>${fmt(it.allocatedTokens)}</strong> tok</span>
+                <span style="color:var(--teal)" title="Salida estimada (~chars/4)">~${fmt(it.injectedTokensEst)}</span>
+              </div>
+            </div>`;
+        }).join('');
+      }
+      return `
+        <div class="tool-summary-panel">
+          <div class="tool-summary-head">
+            <div class="tool-summary-title">
+              <span class="pill-tag blue">${esc(tl.name)}</span>
+              <span>Comandos ejecutados</span>
+            </div>
+            <span class="tool-summary-meta">${esc(metaText)}</span>
+          </div>
+          <div class="tool-summary-list">${bodyHtml}</div>
+        </div>`;
+    }
+
+    if (sum.kind === 'searches') {
+      metaText = `${sum.uniqueCount} búsqueda${sum.uniqueCount === 1 ? '' : 's'} · ${sum.totalCalls} llamada${sum.totalCalls === 1 ? '' : 's'}`;
+      if (!sum.items || sum.items.length === 0) {
+        bodyHtml = '<div class="tool-sum-empty">Sin búsquedas registradas.</div>';
+      } else {
+        bodyHtml = sum.items.map(it => `
+          <div class="tool-sum-item">
+            <div class="tool-sum-main">
+              <div class="tool-sum-path" style="font-family:inherit;">${esc(it.query)}</div>
+              <div class="tool-sum-sub">
+                ${it.domain ? `<span class="tool-range-chip">${esc(it.domain)}</span>` : ''}
+                <span>Pasos: ${(it.steps || []).slice(0, 6).map(s => `#${s}`).join(', ')}${(it.steps || []).length > 6 ? '…' : ''}</span>
+              </div>
+            </div>
+            <div class="tool-sum-stats">
+              ${it.count > 1 ? `<span class="pill-tag blue" style="font-size:10.5px;padding:1px 7px;">${it.count}×</span>` : ''}
+              <span style="color:var(--tx-2)">${fmt(it.allocatedTokens)} tok</span>
+            </div>
+          </div>`).join('');
+      }
+      return `
+        <div class="tool-summary-panel">
+          <div class="tool-summary-head">
+            <div class="tool-summary-title">
+              <span class="pill-tag blue">${esc(tl.name)}</span>
+              <span>Búsquedas web realizadas</span>
+            </div>
+            <span class="tool-summary-meta">${esc(metaText)}</span>
+          </div>
+          <div class="tool-summary-list">${bodyHtml}</div>
+        </div>`;
+    }
+
+    // Generic fallback for other tools
+    const items = sum.items || [];
+    bodyHtml = items.length === 0
+      ? `<div class="tool-sum-empty">${sum.totalCalls} llamadas registradas (${fmt(tl.allocatedTokens ?? tl.stepTokens)} tokens prorrateados).</div>`
+      : items.map(it => `
+          <div class="tool-sum-item">
+            <div class="tool-sum-main">
+              <div class="tool-sum-path">${esc(it.label)}</div>
+            </div>
+            <div class="tool-sum-stats">
+              <span class="pill-tag blue" style="font-size:10.5px;padding:1px 7px;">${it.count}×</span>
+              <span style="color:var(--tx-2)">${fmt(it.allocatedTokens)} tok</span>
+            </div>
+          </div>`).join('');
+    return `
+      <div class="tool-summary-panel">
+        <div class="tool-summary-head">
+          <div class="tool-summary-title">
+            <span class="pill-tag blue">${esc(tl.name)}</span>
+            <span>Resumen de uso</span>
+          </div>
+          <span class="tool-summary-meta">${esc(metaText)}</span>
+        </div>
+        <div class="tool-summary-list">${bodyHtml}</div>
+      </div>`;
+  }
+
+  function renderToolsTable(rawTools) {
     const toolsBody = $('toolsBody');
     toolsBody.innerHTML = '';
-    const sortedTl = sortRows(d.tools || [], 'tools', {});
+    const sortedTl = sortRows(rawTools || [], 'tools', {});
     const maxTl = Math.max(1, ...sortedTl.map(x => x.allocatedTokens ?? x.stepTokens ?? 0));
     if (sortedTl.length === 0) {
       toolsBody.innerHTML = '<tr><td colspan="5" class="empty-cell">Sin tools registradas en esta sesión.</td></tr>';
-    } else {
-      for (const tl of sortedTl) {
-        const alloc = tl.allocatedTokens ?? tl.stepTokens;
-        const pct = Math.round((alloc / maxTl) * 100);
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td><span class="pill-tag blue">${esc(tl.name)}</span></td>
-          <td class="num">${tl.calls}</td>
-          <td class="num">${tl.stepsCount}</td>
-          <td class="num">
-            <div class="inline-bar-cell">
-              <strong>${fmt(alloc)}</strong>
-              <span class="inline-bar"><i style="width:${pct}%"></i></span>
-            </div>
-          </td>
-          <td class="num" style="color:var(--teal)">~${fmt(tl.injectedTokensEst)}</td>
-        `;
-        toolsBody.appendChild(tr);
+      return;
+    }
+    for (const tl of sortedTl) {
+      const alloc = tl.allocatedTokens ?? tl.stepTokens;
+      const pct = Math.round((alloc / maxTl) * 100);
+      const isExpanded = state.expandedTool === tl.name;
+      const tr = document.createElement('tr');
+      tr.className = `tool-row-clickable${isExpanded ? ' is-expanded' : ''}`;
+      tr.title = 'Clic para ver/ocultar resumen';
+      tr.innerHTML = `
+        <td>
+          <span class="tool-name-cell">
+            <span class="tool-chev">▸</span>
+            <span class="pill-tag blue">${esc(tl.name)}</span>
+          </span>
+        </td>
+        <td class="num">${tl.calls}</td>
+        <td class="num">${tl.stepsCount}</td>
+        <td class="num">
+          <div class="inline-bar-cell">
+            <strong>${fmt(alloc)}</strong>
+            <span class="inline-bar"><i style="width:${pct}%"></i></span>
+          </div>
+        </td>
+        <td class="num" style="color:var(--teal)">~${fmt(tl.injectedTokensEst)}</td>
+      `;
+      tr.addEventListener('click', () => {
+        state.expandedTool = state.expandedTool === tl.name ? null : tl.name;
+        renderToolsTable(state.currentDetail ? (state.currentDetail.tools || []) : rawTools);
+      });
+      toolsBody.appendChild(tr);
+
+      if (isExpanded) {
+        const expTr = document.createElement('tr');
+        expTr.className = 'tool-detail-row';
+        expTr.innerHTML = `<td colspan="5">${renderToolSummaryHtml(tl)}</td>`;
+        toolsBody.appendChild(expTr);
       }
     }
-
-    renderStepsTable(d.steps || []);
   }
 
   function renderStepsTable(rawSteps) {
