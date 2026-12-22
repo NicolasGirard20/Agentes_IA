@@ -805,10 +805,13 @@ function fetchAvailableModels(forceRefresh = false) {
   return modelsCache.inFlight;
 }
 
-async function buildDashboard({ limit = 0, granularity = 'month', refreshModels = false } = {}) {
+async function buildDashboard({ limit = 0, granularity = 'month', day = '', refreshModels = false } = {}) {
   const { candidates, totalAvailableSessions } = getSessionCandidates(limit);
   const availInfo = await fetchAvailableModels(refreshModels);
   const availableMap = new Map(availInfo.models.map(m => [m.id, m]));
+  const dayFilter = /^\d{4}-\d{2}-\d{2}$/.test(String(day || '').trim())
+    ? String(day).trim()
+    : '';
 
   const periodsMap = new Map();
   const modelsMap = new Map();
@@ -863,23 +866,48 @@ async function buildDashboard({ limit = 0, granularity = 'month', refreshModels 
     } catch {
       continue;
     }
-    parsedSessions += 1;
-    totalInput += summary.inputTokens;
-    totalCache += summary.cacheReadTokens;
-    totalOutput += summary.outputTokens;
-    totalLlmSteps += summary.llmSteps;
 
     const fallbackDate = summary.updatedAt && summary.updatedAt.length >= 10
       ? summary.updatedAt.slice(0, 10)
       : 'unknown';
 
-    for (const b of summary.buckets || []) {
+    const buckets = summary.buckets || [];
+    const matchedBuckets = dayFilter
+      ? buckets.filter(b => {
+          const dStr = b.date && b.date !== 'unknown' ? b.date : fallbackDate;
+          return dStr === dayFilter;
+        })
+      : buckets;
+
+    if (dayFilter) {
+      if (matchedBuckets.length === 0) continue;
+      parsedSessions += 1;
+      for (const b of matchedBuckets) {
+        totalInput += b.inputTokens;
+        totalCache += b.cacheReadTokens;
+        totalOutput += b.outputTokens;
+        totalLlmSteps += b.llmSteps;
+      }
+    } else {
+      parsedSessions += 1;
+      totalInput += summary.inputTokens;
+      totalCache += summary.cacheReadTokens;
+      totalOutput += summary.outputTokens;
+      totalLlmSteps += summary.llmSteps;
+    }
+
+    for (const b of matchedBuckets) {
       const dateStr = b.date && b.date !== 'unknown' ? b.date : fallbackDate;
       if (dateStr && dateStr !== 'unknown') {
         let pKey = null;
         let pLabel = null;
         let pRange = '';
-        if (granularity === 'week') {
+        if (granularity === 'day') {
+          const [yr, mo, dy] = dateStr.split('-');
+          pKey = dateStr;
+          pLabel = `${dy}/${mo}`;
+          pRange = `${dy}/${mo}/${yr}`;
+        } else if (granularity === 'week') {
           const w = getISOWeekInfo(dateStr);
           if (w) {
             pKey = w.key;
@@ -939,6 +967,7 @@ async function buildDashboard({ limit = 0, granularity = 'month', refreshModels 
 
   return {
     granularity,
+    day: dayFilter || null,
     limit: limit === 0 ? 'all' : limit,
     totalAvailableSessions,
     sessionsAnalyzed: parsedSessions,
@@ -1689,9 +1718,11 @@ const server = http.createServer(async (req, res) => {
     const limit = rawLimit === 'all' || rawLimit === '0'
       ? 0
       : Math.min(2000, Math.max(5, Number(rawLimit) || 0));
-    const granularity = url.searchParams.get('granularity') === 'week' ? 'week' : 'month';
+    const rawGran = url.searchParams.get('granularity');
+    const granularity = rawGran === 'day' ? 'day' : rawGran === 'week' ? 'week' : 'month';
+    const day = url.searchParams.get('day') || '';
     const refreshModels = url.searchParams.get('refreshModels') === '1';
-    const data = await buildDashboard({ limit, granularity, refreshModels });
+    const data = await buildDashboard({ limit, granularity, day, refreshModels });
     return sendJson(res, 200, data);
   }
 

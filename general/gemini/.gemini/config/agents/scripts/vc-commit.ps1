@@ -119,11 +119,19 @@ foreach ($c in $commits) {
 
 # ---- 4. push ----------------------------------------------------------------
 if ($doPush) {
+    $remotes = Invoke-Git @('remote')
+    if ($remotes.Code -ne 0) { Write-Result 'ERROR' "git remote check failed (local commits kept): $($remotes.Err)" 5 }
+    if (-not $remotes.Out) {
+        Write-Result 'OK' 'No git remote configured; committed locally only.' 0
+    }
     $br = Invoke-Git @('branch', '--show-current')
     if (-not $br.Out) { Write-Result 'ERROR' 'Detached HEAD; cannot push safely.' 5 }
     $up = Invoke-Git @('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}')
     if ($up.Code -eq 0) { $ps = Invoke-Git @('push') }
-    else { $ps = Invoke-Git @('push', '-u', 'origin', 'HEAD') }
+    else {
+        $firstRemote = ($remotes.Out -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 1).Trim()
+        $ps = Invoke-Git @('push', '-u', $firstRemote, 'HEAD')
+    }
     if ($ps.Code -ne 0) { Write-Result 'ERROR' "git push failed (local commits kept): $($ps.Err)" 5 }
     $script:Pushed = $true
 }
