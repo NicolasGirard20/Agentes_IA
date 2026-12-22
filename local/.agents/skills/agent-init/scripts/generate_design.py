@@ -11,16 +11,26 @@ ALWAYS_ON_FRONTMATTER = "---\ntrigger: always_on\n---\n\n"
 
 DISCOVERY_RULES_SECTION = """## Descubrimiento de archivos (`rag-json` y `project-mapper-simple`)
 
-Si estan presentes las skills `rag-json` y/o `project-mapper-simple` (en `.agents/skills/`, `local/.agents/skills/`, o `~/.gemini/config/skills/` / `$env:USERPROFILE\\.gemini\\config\\skills/`), **usalas obligatoriamente** antes de leer codigo fuente y **evita buscar archivos manualmente** (`read_file` a ciegas, `rg`, `grep`, `Select-String`, `Get-ChildItem`, `find`):
+Usa `.agents/rules/coding-rules.json` (bloque `search`) como **fuente de verdad** para elegir la herramienta de busqueda antes de leer codigo fuente:
+
+| Caso | Herramienta |
+| :--- | :--- |
+| Consulta conceptual / arquitectura / flujos, o no se conoce el nombre exacto del archivo o simbolo, o se necesitan contratos y `deps:` | **`rag-json`** (prioritario) |
+| Se conoce la ruta exacta | `read_file` directo |
+| String, mensaje de error o regex exacto | `rg` / `grep` / `Select-String` acotado |
+| Falta `project_map.json` (exit `11`) | Generar mapa **completo** con `project-mapper-simple` y volver a consultar con `rag-json` |
+| Qdrant caido (exit `10`), falta `OPENROUTER_API_KEY` (exit `2`) o error de entorno | Fallback controlado a busqueda directa acotada (o `project-mapper-simple` si `<= 150` archivos / `<= 40 KB`) |
 
 1. **Prioridad por defecto (`rag-json`):**
-   - Ubica `rag-json` y ejecuta consultas conceptuales cortas para localizar solo los archivos relevantes sin cargar `project_map.json` en contexto:
-     - **Windows (PowerShell):** `<skill_rag>\\.venv\\Scripts\\python.exe <skill_rag>\\scripts\\search_readme_openrouter.py --map <project_map_path.json> --rag "<consulta corta>"` (o `bash <skill_rag>/scripts/rag.sh ...`).
-     - **Linux / Bash:** `bash <skill_rag>/scripts/rag.sh --map <project_map_path.json> "<consulta corta>"`.
-     - *(Omiti `--map` solo si ya existe `.agents/skills/project-mapper-simple/resources/project_map.json`.)*
-   - Si `project_map.json` no existe todavia (o `rag-json` devuelve exit `11` / `MAP_NOT_FOUND`), genera el mapa **completo** (sin `--light`, para conservar `context`, `keywords`, `docstrings` y metodos) y volve a consultar con `rag-json` (sin leer `project_map.json` en contexto):
+   - Ubica `rag-json` (en `.agents/skills/`, `local/.agents/skills/`, o `~/.gemini/config/skills/` / `$env:USERPROFILE\\.gemini\\config\\skills/`) y consulta sin cargar `project_map.json` en contexto:
+     - **Windows (PowerShell, via Git Bash):** `& "C:\\Program Files\\Git\\bin\\bash.exe" <skill_rag>/scripts/rag.sh "<consulta corta>"` *(usar rutas con `/` para evitar problemas de escape con Git Bash)*.
+     - **Linux / Bash:** `bash <skill_rag>/scripts/rag.sh "<consulta corta>"`.
+     - *(Omiti `--map` si ya existe `.agents/skills/project-mapper-simple/resources/project_map.json`.)*
+   - Lee con `read_file` **unicamente** los archivos devueltos por `rag-json` y sus `deps:` relevantes. Si superas `max_files_before_rag` (`2` por defecto) sin localizar el codigo, pasa a `rag-json`.
+   - Si detectas un **miss claro** (el archivo correcto no aparecio y tuviste que buscarlo aparte), registralo sin necesidad de Qdrant ni API key:
+     - `& "C:\\Program Files\\Git\\bin\\bash.exe" <skill_rag>/scripts/rag.sh --feedback <query_id> --used "a" --missed "b" --reason "faltaba sinonimo"`
+   - Si `project_map.json` no existe todavia (exit `11` / `MAP_NOT_FOUND`), genera el mapa **completo** (sin `--light`) y volve a consultar con `rag-json`:
      - `python <skill_mapper>/scripts/generate_map.py --project . --output <skill_mapper>/resources/project_map.json` (o `python3` / `py`).
-   - Lee con `read_file` unicamente los archivos relevantes devueltos por `rag-json`.
 
 2. **Fallback controlado (`project-mapper-simple`):**
    - Usa `project-mapper-simple` directamente **solo** si `rag-json` no esta disponible o falla (skill faltante, falta `OPENROUTER_API_KEY` [exit `2`], Qdrant caido [exit `10`], falta `.venv`/dependencias o error de ejecucion).

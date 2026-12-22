@@ -92,6 +92,8 @@ def build_index(root):
         "| Referencia de diseño | `.agents/rules/DESIGN.md` |",
         "| Repetitivo, error o cambio de diseño detectado | `.agents/rules/LEARNINGS.md` |",
         "| Una skill falla o está desactualizada | `.agents/skills/<skill>/SKILL.md` |",
+        "| Búsqueda fallida o irrelevante de `rag-json` | `.agents/rag-feedback/` (`rag.sh --feedback <query_id> --used \"...\" --missed \"...\" --reason \"...\"`) |",
+        "| Sinónimos, `skip_prefixes` o pesos ajustados de `rag-json` | `.agents/rules/rag-overrides.json` |",
         "",
         "Registrar con:",
         "`python3 .agents/skills/agent-init/scripts/update_agents_md.py --category <repetitive|error|design> --text \"...\"`",

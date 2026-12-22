@@ -53,6 +53,20 @@ def _base_rules(stack, project_root):
             "lint_before_finish": True,
             "lint_command": "npm run lint",
             "no_new_deps_without_justification": True
+        },
+        "search": {
+            "prefer_rag_json": True,
+            "rag_json_when": [
+                "Consultas en lenguaje natural sobre arquitectura o flujos",
+                "Cuando no se conoce el nombre exacto del archivo o símbolo",
+                "Cuando se necesita ver contratos y dependencias"
+            ],
+            "direct_search_when": [
+                "Se conoce la ruta exacta (read_file)",
+                "Se busca un string, error o regex exacto (rg/grep/Select-String)",
+                "No existe project_map.json o Qdrant está caído (fallback)"
+            ],
+            "max_files_before_rag": 2
         }
     }
 
@@ -248,7 +262,7 @@ def _apply_context7_overlay(rules, framework, c7_data):
     elif "library_id" in c7_data:
         rules["context7_libraries"] = [c7_data["library_id"]]
 
-    for section in ("nomenclature", "architecture", "styling", "security", "code_quality"):
+    for section in ("nomenclature", "architecture", "styling", "security", "code_quality", "search"):
         if isinstance(c7_data.get(section), dict):
             rules.setdefault(section, {}).update(c7_data[section])
 

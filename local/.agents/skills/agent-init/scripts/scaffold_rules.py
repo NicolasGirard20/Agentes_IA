@@ -15,6 +15,22 @@ if sys.platform == "win32":
         pass
 
 
+DEFAULT_SEARCH_RULES = {
+    "prefer_rag_json": True,
+    "rag_json_when": [
+        "Consultas en lenguaje natural sobre arquitectura o flujos",
+        "Cuando no se conoce el nombre exacto del archivo o símbolo",
+        "Cuando se necesita ver contratos y dependencias",
+    ],
+    "direct_search_when": [
+        "Se conoce la ruta exacta (read_file)",
+        "Se busca un string, error o regex exacto (rg/grep/Select-String)",
+        "No existe project_map.json o Qdrant está caído (fallback)",
+    ],
+    "max_files_before_rag": 2,
+}
+
+
 def generate_coding_rules(stack, project_root):
     framework = stack.get("framework", "unknown")
     styling = stack.get("styling", "unknown")
@@ -54,7 +70,8 @@ def generate_coding_rules(stack, project_root):
             "lint_before_finish": True,
             "lint_command": "npm run lint",
             "no_new_deps_without_justification": True
-        }
+        },
+        "search": dict(DEFAULT_SEARCH_RULES)
     }
 
     if framework == "nextjs":

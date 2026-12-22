@@ -61,6 +61,9 @@ Auto-detecta `.agents/rules/mapper-profile.json`, compara contra el mapa previo 
 - `--llm-summaries` / `--llm-model <id>` / `--llm-min-lines <N>` / `--llm-all` / `--llm-workers <N>`: enriquecimiento semántico incremental con OpenRouter (solo archivos nuevos, modificados o sin resumen).
 - `--only-missing-llm`: completa únicamente los resúmenes LLM faltantes sobre un `project_map.json` existente sin re-escanear el repositorio.
 - `--refresh-llm`: regenera resúmenes LLM ignorando caché (combinable con `--paths ruta1,ruta2`).
+- `--refresh-files ruta1,ruta2`: atajo para invalidar caché y re-enriquecer solo archivos con *misses* o ruido.
+- `--failure-context "<texto>"` / `--from-feedback`: inyecta en el prompt LLM el contexto de consultas fallidas (explícito o leído desde `.agents/rag-feedback/`) para mejorar `summary`, `context` y `keywords`.
+- **Fuente única de sinónimos:** al generar/actualizar `project_map.json`, el mapper fusiona `metadata.synonyms` preservando `.agents/rules/mapper-profile.json`, `.agents/rules/rag-overrides.json` y sinónimos previos validados (no editar `project_map.json` a mano).
 - `--full`: reconstruye el mapa estructural desde cero (conserva caché LLM por hash).
 - `--force` / `-f`: ignora `--max-age-hours` manteniendo el modo incremental.
 - `--include-lines`: agrega líneas exactas en símbolos.

@@ -322,10 +322,85 @@ def _load_json_dict(path: Optional[Path]) -> Optional[Dict[str, Any]]:
     if path is None or not path.is_file():
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
         return data if isinstance(data, dict) else None
     except (OSError, json.JSONDecodeError):
         return None
+
+
+def _merge_synonyms_dicts(*sources: Dict[str, Any]) -> Dict[str, List[str]]:
+    merged: Dict[str, List[str]] = {}
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        for key, vals in src.items():
+            k = str(key).strip().lower()
+            if not k or not isinstance(vals, list):
+                continue
+            cur = merged.setdefault(k, [])
+            seen = set(cur)
+            for v in vals:
+                item = str(v).strip().lower()
+                if item and item not in seen:
+                    seen.add(item)
+                    cur.append(item)
+    return {k: v for k, v in merged.items() if v}
+
+
+def _load_rag_override_synonyms(project_path: Path) -> Dict[str, List[str]]:
+    overrides = _load_json_dict(project_path / ".agents" / "rules" / "rag-overrides.json")
+    if not overrides:
+        return {}
+    raw_syns = overrides.get("synonyms", {})
+    return _merge_synonyms_dicts(raw_syns) if isinstance(raw_syns, dict) else {}
+
+
+def _load_feedback_failure_hints(project_path: Path) -> Dict[str, List[str]]:
+    """Lee queries.jsonl + feedback.jsonl para extraer consultas fallidas (misses) por archivo."""
+    fb_dir = project_path / ".agents" / "rag-feedback"
+    queries_path = fb_dir / "queries.jsonl"
+    feedback_path = fb_dir / "feedback.jsonl"
+    if not feedback_path.is_file():
+        return {}
+
+    query_text_by_id: Dict[str, str] = {}
+    if queries_path.is_file():
+        try:
+            for line in queries_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                rec = json.loads(line)
+                qid = str(rec.get("query_id", "")).strip()
+                qtxt = str(rec.get("query", "")).strip()
+                if qid and qtxt:
+                    query_text_by_id[qid] = qtxt
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    hints: Dict[str, List[str]] = {}
+    try:
+        for line in feedback_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            rec = json.loads(line)
+            qid = str(rec.get("query_id", "")).strip()
+            qtxt = query_text_by_id.get(qid, "")
+            reason = str(rec.get("reason", "")).strip()
+            note = f"{qtxt} ({reason})" if (qtxt and reason) else (qtxt or reason)
+            if not note:
+                continue
+            for missed in rec.get("missed") or []:
+                norm = str(missed).strip().replace("\\", "/").lstrip("./")
+                if not norm:
+                    continue
+                bucket = hints.setdefault(norm, [])
+                if note not in bucket:
+                    bucket.append(note)
+    except (OSError, json.JSONDecodeError):
+        pass
+    return hints
 
 
 def _normalize_target_paths(raw_paths: Optional[Sequence[str]]) -> Optional[Set[str]]:
@@ -368,6 +443,7 @@ class ProjectMapper:
         refresh_llm: bool = False,
         target_paths: Optional[Sequence[str]] = None,
         only_missing_llm: bool = False,
+        failure_hints: Optional[Dict[str, List[str]]] = None,
     ):
         self.project_path = project_path.resolve()
         self.include_lines = include_lines
@@ -375,6 +451,7 @@ class ProjectMapper:
         self.excludes = tuple(sorted(set(excludes)))
         self.walker = FileWalker(self.project_path, excludes)
         self.profile = MapperProfile.load(self.project_path, profile_path)
+        self.override_synonyms = _load_rag_override_synonyms(self.project_path)
         self.llm_summaries = llm_summaries or only_missing_llm or refresh_llm
         self.llm_model = llm_model
         self.llm_min_lines = llm_min_lines
@@ -387,6 +464,7 @@ class ProjectMapper:
         self.refresh_llm = refresh_llm
         self.target_paths = _normalize_target_paths(target_paths)
         self.only_missing_llm = only_missing_llm
+        self.failure_hints: Dict[str, List[str]] = dict(failure_hints or {})
         self.entry_points: List[str] = []
         self.last_stats: Dict[str, Any] = {}
 
@@ -552,6 +630,7 @@ class ProjectMapper:
             target_paths=self.target_paths,
             active_paths=active_paths,
             seed_items=files,
+            failure_hints=self.failure_hints,
         )
         llm_applied = sum(1 for item in files if self._llm_snapshot(item) != before.get(item["path"]))
         if llm_applied == 0:
@@ -726,6 +805,7 @@ class ProjectMapper:
                 target_paths=self.target_paths,
                 active_paths=active_paths,
                 seed_items=seed_items,
+                failure_hints=self.failure_hints,
             )
         llm_applied = sum(1 for item in files if self._llm_snapshot(item) != before_llm.get(item["path"]))
 
@@ -742,6 +822,18 @@ class ProjectMapper:
             except OSError as exc:
                 print(f"[project-mapper] Aviso: no se pudo guardar estado incremental: {exc}", file=sys.stderr)
 
+        existing_syns = (
+            existing_map.get("metadata", {}).get("synonyms", {})
+            if isinstance(existing_map, dict) and isinstance(existing_map.get("metadata"), dict)
+            else {}
+        )
+        merged_synonyms = _merge_synonyms_dicts(
+            existing_syns if not self.full else {},
+            self.profile.synonyms,
+            self.override_synonyms,
+        )
+        synonyms_changed = bool(merged_synonyms != (existing_syns if isinstance(existing_syns, dict) else {}))
+
         structural_changes = added_count + modified_count + deleted_count
         if (
             existing_map is not None
@@ -749,6 +841,7 @@ class ProjectMapper:
             and config_matches
             and structural_changes == 0
             and llm_applied == 0
+            and not synonyms_changed
         ):
             self.last_stats = {
                 "mode": "incremental",
@@ -778,8 +871,8 @@ class ProjectMapper:
                 metadata["profile_used"] = self.profile.source_path.relative_to(self.project_path).as_posix()
             except ValueError:
                 metadata["profile_used"] = str(self.profile.source_path)
-        if self.profile.synonyms:
-            metadata["synonyms"] = self.profile.synonyms
+        if merged_synonyms:
+            metadata["synonyms"] = merged_synonyms
         if llm_stats is not None:
             metadata["llm_enrichment"] = {"model": self.llm_model, **llm_stats}
 
@@ -826,6 +919,9 @@ def main() -> None:
     parser.add_argument("--only-missing-llm", action="store_true", help="Solo completa resúmenes LLM faltantes sobre el mapa existente")
     parser.add_argument("--refresh-llm", action="store_true", help="Regenera resúmenes LLM ignorando caché (combinable con --paths)")
     parser.add_argument("--paths", action="append", default=[], help="Limita --llm-summaries/--refresh-llm a rutas específicas (repetible o separado por comas)")
+    parser.add_argument("--refresh-files", action="append", default=[], help="Atajo para --refresh-llm --paths <r1,r2> (invalida caché solo para esos archivos)")
+    parser.add_argument("--failure-context", default="", help="Contexto de búsquedas fallidas para guiar el prompt LLM de --refresh-files/--paths")
+    parser.add_argument("--from-feedback", action="store_true", help="Lee misses desde .agents/rag-feedback/ para guiar --refresh-files / --llm-summaries")
     parser.add_argument("--llm-model", default=DEFAULT_LLM_MODEL, help=f"Modelo OpenRouter para resúmenes (def: {DEFAULT_LLM_MODEL})")
     parser.add_argument("--llm-min-lines", type=int, default=20, help="Mínimo de líneas para resumir con LLM (def: 20)")
     parser.add_argument("--llm-all", action="store_true", help="Resume también archivos chicos o de configuración con LLM")
@@ -877,6 +973,19 @@ def main() -> None:
         except ValueError:
             pass
 
+    refresh_llm = bool(args.refresh_llm or args.refresh_files)
+    combined_paths = list(args.paths) + list(args.refresh_files)
+    failure_hints: Dict[str, List[str]] = {}
+    if args.from_feedback:
+        failure_hints = _load_feedback_failure_hints(project_path)
+    if args.failure_context and args.failure_context.strip():
+        note = args.failure_context.strip()
+        target_set = _normalize_target_paths(combined_paths) or set(failure_hints.keys())
+        for tp in target_set:
+            bucket = failure_hints.setdefault(tp, [])
+            if note not in bucket:
+                bucket.append(note)
+
     mapper = ProjectMapper(
         project_path=project_path,
         include_lines=args.include_lines,
@@ -892,9 +1001,10 @@ def main() -> None:
         llm_api_key=args.api_key,
         state_path=state_path,
         full=args.full,
-        refresh_llm=args.refresh_llm,
-        target_paths=args.paths,
+        refresh_llm=refresh_llm,
+        target_paths=combined_paths,
         only_missing_llm=args.only_missing_llm,
+        failure_hints=failure_hints,
     )
     project_map, changed = mapper.generate_or_update(existing_map=existing_map)
     stats = mapper.last_stats

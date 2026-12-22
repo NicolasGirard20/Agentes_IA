@@ -41,5 +41,19 @@
     "lint_before_finish": true,
     "lint_command": "npm run lint",
     "no_new_deps_without_justification": true
+  },
+  "search": {
+    "prefer_rag_json": true,
+    "rag_json_when": [
+      "Consultas en lenguaje natural sobre arquitectura o flujos",
+      "Cuando no se conoce el nombre exacto del archivo o símbolo",
+      "Cuando se necesita ver contratos y dependencias"
+    ],
+    "direct_search_when": [
+      "Se conoce la ruta exacta (read_file)",
+      "Se busca un string, error o regex exacto (rg/grep/Select-String)",
+      "No existe project_map.json o Qdrant está caído (fallback)"
+    ],
+    "max_files_before_rag": 2
   }
 }

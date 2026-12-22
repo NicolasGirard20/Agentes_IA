@@ -1,10 +1,10 @@
 ---
 name: agent-init
 description: >-
-  Scaffolding automático de configuración de agentes para cualquier proyecto.
-  Detecta el stack tecnológico, genera .opencode/config.json, .agents/rules/coding-rules.json,
+  Scaffolding automático y actualización de configuración de agentes para cualquier proyecto.
+  Detecta el stack tecnológico, genera o actualiza .opencode/config.json, .agents/rules/coding-rules.json,
   DESIGN.md unificado con reglas de negocio, arquitectura y diseño. Se activa automáticamente en la primera sesión
-  de un proyecto nuevo.
+  de un proyecto nuevo o cuando el usuario pide "actualizar" la configuración local.
 ---
 
 # Agent Init — Scaffolding de Configuración de Agentes
@@ -16,6 +16,7 @@ detectando el stack tecnológico y generando los archivos específicos del proye
 ## Cuándo activar esta skill
 - En la PRIMERA sesión de trabajo en un proyecto nuevo.
 - Cuando el usuario pide "inicializar configuración de agentes", "scaffolding", "setup del proyecto".
+- Cuando el usuario dice algo como "actualizar", "actualizar configuración", "actualizar la configuración local", "sincronizar configuración" o "refrescar agent-init": reconocer que la intención es **actualizar la configuración local según `agent-init`** (sin sobrescribir personalizaciones existentes en `DESIGN.md` ni fuera del bloque `agent-init` en `AGENTS.md`).
 - Cuando `.opencode/config.json` no existe en el proyecto.
 
 ## Flujo de trabajo
@@ -73,8 +74,8 @@ Sigue estrictamente este orden de prioridad:
 
 ### Paso 3: Generar archivos
 - `.opencode/config.json` → Configuración técnica del agente
-- `.agents/rules/coding-rules.json` → Reglas estructuradas del proyecto
-- `.agents/rules/DESIGN.md` → Documento unificado de negocio, arquitectura, diseño y convenciones
+- `.agents/rules/coding-rules.json` → Reglas estructuradas del proyecto (incluye el bloque `search`: cuándo usar `rag-json` vs búsqueda directa y `max_files_before_rag`)
+- `.agents/rules/DESIGN.md` → Documento unificado de negocio, arquitectura, diseño, tabla de decisión de búsqueda y convenciones
 
 ### Paso 4: Generar perfil del mapper y mapa inicial
 1. Aprovechando la detección de stack y el contexto obtenido de `context7` (Paso 2), genera `.agents/rules/mapper-profile.json` con los roles arquitectónicos, puntos de entrada, contratos (`endpoints`, `data_access`, `config_keys`, `di_bindings`) y `synonyms` que realmente aplican al proyecto (ver esquema en la skill `project-mapper-simple`).
@@ -118,7 +119,8 @@ python3 .agents/skills/agent-init/scripts/update_agents_md.py \
 - Si hay duda sobre qué registrar o en qué regla, preguntar al usuario antes de escribir.
 
 ## Validación
-- Verificar que los JSON generados sean válidos.
-- Verificar que `.agents/rules/DESIGN.md` exista y tenga las secciones mínimas.
+- Verificar que los JSON generados sean válidos y que `coding-rules.json` incluya el bloque `search` (`prefer_rag_json`, `rag_json_when`, `direct_search_when`, `max_files_before_rag`).
+- Verificar que `.agents/rules/DESIGN.md` exista, incluya la tabla de decisión de búsqueda y tenga las secciones mínimas.
+- Verificar que `.agents/` (incluyendo `.agents/rag-feedback/`) esté en `.gitignore`.
 - Verificar que `DESIGN.md` no se haya sobrescrito si ya estaba personalizado.
 - Si el stack no coincide con ningún template dedicado, verificar que primero se haya intentado consultar MCP `context7` (`"source": "context7"` en `coding-rules.json`) antes de caer en la configuración genérica.

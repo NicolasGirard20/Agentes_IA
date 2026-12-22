@@ -143,7 +143,12 @@ def _parse_llm_json(raw_text: str) -> Optional[Dict[str, Any]]:
     }
 
 
-def _build_prompt(item: Dict[str, Any], content: str, stack_hint: Sequence[str] = ()) -> str:
+def _build_prompt(
+    item: Dict[str, Any],
+    content: str,
+    stack_hint: Sequence[str] = (),
+    failure_hints: Sequence[str] = (),
+) -> str:
     symbols: List[str] = []
     for c in item.get("classes", [])[:8]:
         name = c.get("name") if isinstance(c, dict) else str(c)
@@ -161,6 +166,14 @@ def _build_prompt(item: Dict[str, Any], content: str, stack_hint: Sequence[str] 
         snippet += "\n... [truncado] ..."
 
     stack_line = ", ".join(stack_hint[:8]) if stack_hint else "no especificado"
+    hints_block = ""
+    if failure_hints:
+        clean_hints = "; ".join(_clip(h, 120) for h in failure_hints[:5] if h)
+        if clean_hints:
+            hints_block = (
+                f"\nContexto de búsquedas fallidas (misses previos): {clean_hints}\n"
+                "Si el código realmente implementa esos conceptos, incluí términos buscables equivalentes en summary, business_context y domain_keywords (no inventes funcionalidades).\n"
+            )
     return (
         "Analizá el siguiente archivo de código para indexarlo en un buscador RAG semántico.\n"
         "Respondé ÚNICAMENTE con un objeto JSON válido (sin texto adicional) con estas claves:\n"
@@ -172,6 +185,7 @@ def _build_prompt(item: Dict[str, Any], content: str, stack_hint: Sequence[str] 
         f"Lenguaje: {item.get('language')} | Rol: {item.get('role')}\n"
         f"Símbolos principales: {', '.join(symbols[:20]) or 'ninguno'}\n"
         f"Contratos detectados: {contracts_line}\n"
+        f"{hints_block}"
         "Código:\n"
         f"```\n{snippet}\n```"
     )
@@ -183,6 +197,7 @@ def _summarize_one(
     model: str,
     api_key: str,
     stack_hint: Sequence[str],
+    failure_hints: Sequence[str] = (),
 ) -> Optional[Dict[str, Any]]:
     payload = {
         "model": model,
@@ -195,7 +210,7 @@ def _summarize_one(
             },
             {
                 "role": "user",
-                "content": _build_prompt(item, content, stack_hint),
+                "content": _build_prompt(item, content, stack_hint, failure_hints),
             },
         ],
     }
@@ -338,6 +353,7 @@ def enrich_files_with_llm(
     active_paths: Optional[Set[str]] = None,
     seed_items: Sequence[Dict[str, Any]] = (),
     checkpoint_every: int = 5,
+    failure_hints: Optional[Dict[str, List[str]]] = None,
 ) -> Dict[str, int]:
     """Enrich qualifying file entries in-place using cached OpenRouter LLM calls."""
     stats = {"cached": 0, "generated": 0, "skipped": 0, "failed": 0}
@@ -435,7 +451,15 @@ def enrich_files_with_llm(
     try:
         with ThreadPoolExecutor(max_workers=workers) as executor:
             future_map = {
-                executor.submit(_summarize_one, item, content, model, resolved_key, stack_hint): (item, cache_key)
+                executor.submit(
+                    _summarize_one,
+                    item,
+                    content,
+                    model,
+                    resolved_key,
+                    stack_hint,
+                    (failure_hints or {}).get(item.get("path", ""), ()),
+                ): (item, cache_key)
                 for item, content, cache_key in pending
             }
             for future in as_completed(future_map):

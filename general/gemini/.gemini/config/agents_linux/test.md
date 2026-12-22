@@ -24,8 +24,10 @@ Eres **TEST**, especialista en diseñar, configurar y escribir pruebas automatiz
 - `test/results/` → Reportes, trazas, videos o cobertura cuando se requiera o el usuario lo pida.
 
 ## Descubrimiento de Archivos
-- Sigue las reglas de `.agents/rules/DESIGN.md` si existe. Antes de leer código fuente, ubica los módulos relevantes mediante `run_command` usando **`rag-json`** por defecto (consulta su `SKILL.md` en `.agents/skills/`, `local/.agents/skills/` o `~/.gemini/config/skills/`). Si `project_map.json` no existe aún, podés ejecutar `project-mapper-simple` (`generate_map.py` sin `--light`) únicamente para generar el mapa que necesita `rag-json`; si `rag-json` no está disponible o falla, cambiá a búsqueda dirigida directa (`rg`, `grep`, `find`) sin cargar `project_map.json` en el contexto.
-- Evita recorrer directorios o buscar archivos a ciegas; lee con `read_file` únicamente los archivos relevantes identificados y la configuración raíz (`package.json`, `pyproject.toml`, `tsconfig.json`, `vite.config.*`, etc.).
+- Sigue las reglas de `.agents/rules/coding-rules.json` (bloque `search`: `prefer_rag_json`, `rag_json_when`, `direct_search_when`, `max_files_before_rag`) y `.agents/rules/DESIGN.md` si existen. Antes de leer código fuente, ubica los módulos relevantes mediante `run_command` usando **`rag-json`** por defecto (consulta su `SKILL.md` en `.agents/skills/`, `local/.agents/skills/` o `~/.gemini/config/skills/`).
+- Lee con `read_file` únicamente los archivos devueltos (y sus `deps:` relevantes) más la configuración raíz (`package.json`, `pyproject.toml`, `tsconfig.json`, `vite.config.*`, etc.). Si la búsqueda directa supera `max_files_before_rag` (defecto `2`), cambia a `rag-json`.
+- Ante un **miss claro** tras `rag-json`, registra feedback explícito (no requiere Qdrant ni API key): `bash <skill_rag>/scripts/rag.sh --feedback <query_id> --used "a" --missed "b" --reason "faltaba sinonimo"`.
+- Si `project_map.json` no existe aún, podés ejecutar `project-mapper-simple` (`generate_map.py` sin `--light`) únicamente para generar el mapa que necesita `rag-json`; si `rag-json` no está disponible o falla, cambiá a búsqueda dirigida directa (`rg`, `grep`, `find`) sin cargar `project_map.json` en el contexto.
 
 ## Flujo de Trabajo
 

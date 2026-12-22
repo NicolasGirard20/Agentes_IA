@@ -17,15 +17,16 @@ Analyze the request, locate relevant files choosing between `rag-json` and direc
 
 ## File Discovery Strategy
 
-Follow `.agents/rules/DESIGN.md` if present. Choose the most effective discovery method via `run_command` and read only the targeted files with `read_file` (never use `project-mapper-simple` standalone to inspect the codebase, and never load `project_map.json` into context):
+Follow `.agents/rules/coding-rules.json` (the `search` block: `prefer_rag_json`, `rag_json_when`, `direct_search_when`, `max_files_before_rag`) and `.agents/rules/DESIGN.md` if present. Choose the most effective discovery method via `run_command` and read only the targeted files (plus relevant `deps:`) with `read_file` (never use `project-mapper-simple` standalone to inspect the codebase, and never load `project_map.json` into context):
 
 1. **Semantic search with `rag-json`:**
-   - Best for conceptual/feature discovery across medium or large codebases when exact paths or symbol names are unknown.
-   - Skill locations: `.agents/skills/rag-json/`, `local/.agents/skills/rag-json/`, or `~/.gemini/config/skills/rag-json/`. Check its `SKILL.md` for exact flags if needed.
+   - Best for conceptual/feature discovery across medium or large codebases when exact paths or symbol names are unknown, or when contracts/`deps:` are needed.
+   - Skill locations: `.agents/skills/rag-json/`, `local/.agents/skills/rag-json/`, or `~/.gemini/config/skills/rag-json/`. Read only the files returned and their relevant `deps:`.
+   - If you hit a **clear miss** after `rag-json`, record explicit feedback (works without Qdrant or API key): `bash <skill_rag>/scripts/rag.sh --feedback <query_id> --used "a" --missed "b" --reason "faltaba sinonimo"`.
    - If `project_map.json` does not exist yet (or `rag-json` exits with `11` / `MAP_NOT_FOUND`), you may run `project-mapper-simple` (`generate_map.py`, full map without `--light`) **solely** to build the map for `rag-json`, then query `rag-json` without reading `project_map.json`.
    - If `rag-json` is unavailable or fails (skill missing, Qdrant down [exit `10`], missing `OPENROUTER_API_KEY` [exit `2`], missing `.venv`, or execution error), switch cleanly to direct targeted search.
 2. **Direct targeted search (on your own):**
-   - Best when exact file paths, directories, or symbol names are already known (including incremental re-planning), when the project is small, for exact reference/import/config lookups, or when `rag-json` is unavailable or needs exact verification.
+   - Best when exact file paths, directories, or symbol names are already known (including incremental re-planning), for exact string/error/regex lookups, when the project is small, or when `rag-json` is unavailable. If direct exploration exceeds `max_files_before_rag` (default `2`) without finding the target, switch to `rag-json`.
    - Use scoped read-only shell commands via `run_command` (e.g., `rg`, `grep`, `find`) excluding noisy directories (`node_modules`, `.git`, `dist`, `build`, `.venv`, `__pycache__`, `bin`, `obj`). Avoid dumping full directory trees or reading unrelated files blindly.
 
 ## Process & Task Splitting

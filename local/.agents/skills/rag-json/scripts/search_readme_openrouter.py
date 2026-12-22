@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import argparse
+import datetime
 import hashlib
 import json
 import math
@@ -13,8 +16,29 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
-import numpy as np
-from qdrant_client import QdrantClient, models
+if sys.platform == "win32":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+np = None
+QdrantClient = None
+models = None
+
+
+def _ensure_search_deps() -> None:
+    """Importa dependencias pesadas solo al buscar/indexar (permite --feedback con stdlib)."""
+    global np, QdrantClient, models
+    if np is not None and QdrantClient is not None and models is not None:
+        return
+    import numpy as _np
+    from qdrant_client import QdrantClient as _QdrantClient, models as _models
+
+    np = _np
+    QdrantClient = _QdrantClient
+    models = _models
 
 
 def load_dotenv(path: Path = Path(__file__).with_name(".env")) -> None:
@@ -91,6 +115,185 @@ DENSE_FLOOR = 0.25
 W_DENSE = 0.40
 W_LEXICAL = 0.40
 W_BOOST = 0.20
+
+DEFAULT_OVERRIDES_REL = Path(".agents") / "rules" / "rag-overrides.json"
+DEFAULT_FEEDBACK_DIR_REL = Path(".agents") / "rag-feedback"
+QUERIES_LOG_NAME = "queries.jsonl"
+FEEDBACK_LOG_NAME = "feedback.jsonl"
+MAX_LOG_LINES = 1000
+MAX_LOG_ROTATE_AT = 1200
+
+_SECRET_PATTERNS = (
+    re.compile(r"\bsk-[A-Za-z0-9_-]{12,}\b"),
+    re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._-]{16,}"),
+    re.compile(r"(?i)(api[_-]?key\s*[:=]\s*)['\"]?[A-Za-z0-9._-]{12,}['\"]?"),
+)
+
+
+def _utc_now_iso() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _normalize_rel_path(path_str: str) -> str:
+    return str(path_str).strip().replace("\\", "/").lstrip("./")
+
+
+def _split_csv_list(values: list[str] | None) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in values or []:
+        for part in str(raw).split(","):
+            norm = _normalize_rel_path(part)
+            if norm and norm not in seen:
+                seen.add(norm)
+                out.append(norm)
+    return out
+
+
+def _sanitize_query_text(query: str, max_len: int = 240) -> str:
+    cleaned = " ".join(str(query or "").split())
+    for rx in _SECRET_PATTERNS:
+        if rx.groups:
+            cleaned = rx.sub(r"\1[REDACTED]", cleaned)
+        else:
+            cleaned = rx.sub("[REDACTED]", cleaned)
+    return cleaned if len(cleaned) <= max_len else cleaned[: max_len - 1].rstrip() + "…"
+
+
+def resolve_target_project_root(map_path: str | None = None, explicit_root: str | None = None) -> Path:
+    """Determina la raíz del proyecto para overrides y rag-feedback (soporta skill global)."""
+    if explicit_root:
+        return Path(explicit_root).resolve()
+    if map_path:
+        mp = Path(map_path).resolve()
+        home = Path.home().resolve()
+        for parent in mp.parents:
+            if parent.name == ".agents" and parent.parent != home:
+                return parent.parent
+        return mp.parent
+    return PROJECT_ROOT
+
+
+def load_rag_overrides(project_root: Path, config_path: str | None = None) -> dict:
+    """Carga overrides opcionales por proyecto (.agents/rules/rag-overrides.json o --config)."""
+    target = Path(config_path).resolve() if config_path else (project_root / DEFAULT_OVERRIDES_REL)
+    if not target.is_file():
+        return {}
+    try:
+        data = json.loads(target.read_text(encoding="utf-8-sig"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError) as exc:
+        info(f"Aviso: no se pudo leer {target}: {exc}")
+        return {}
+
+
+def _merge_synonyms(base: dict[str, list[str]], extra: dict | None) -> dict[str, list[str]]:
+    merged: dict[str, list[str]] = {
+        str(k).strip().lower(): [str(v).strip().lower() for v in vals if str(v).strip()]
+        for k, vals in (base or {}).items()
+        if isinstance(vals, list) and str(k).strip()
+    }
+    if not isinstance(extra, dict):
+        return merged
+    for k, vals in extra.items():
+        key = str(k).strip().lower()
+        if not key or not isinstance(vals, list):
+            continue
+        cur = list(merged.get(key, []))
+        seen = set(cur)
+        for v in vals:
+            item = str(v).strip().lower()
+            if item and item not in seen:
+                seen.add(item)
+                cur.append(item)
+        if cur:
+            merged[key] = cur
+    return merged
+
+
+def _make_query_id(query: str) -> str:
+    seed = f"{time.time_ns()}:{os.getpid()}:{query}"
+    return hashlib.sha1(seed.encode("utf-8", errors="ignore")).hexdigest()[:10]
+
+
+def _append_jsonl_with_rotation(log_path: Path, record: dict, keep_lines: int = MAX_LOG_LINES) -> None:
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+        if log_path.stat().st_size > 256_000:
+            lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            if len(lines) > MAX_LOG_ROTATE_AT:
+                tmp = log_path.with_name(f".{log_path.name}.{os.getpid()}.tmp")
+                tmp.write_text("\n".join(lines[-keep_lines:]) + "\n", encoding="utf-8")
+                os.replace(tmp, log_path)
+    except OSError as exc:
+        info(f"Aviso: no se pudo escribir log {log_path}: {exc}")
+
+
+def record_query_log(
+    project_root: Path,
+    query_id: str,
+    query: str,
+    project_name: str,
+    results: list[dict],
+    top_k: int,
+    min_score: float,
+    rel_cutoff: float,
+) -> Path:
+    returned = [str(r.get("file", "")) for r in results if r.get("file")]
+    returned_set = set(returned)
+    deps_returned: list[str] = []
+    for r in results:
+        for dep in (r.get("depends_on") or []) + (r.get("dependents") or []):
+            dep_str = str(dep or "")
+            if dep_str and dep_str not in returned_set and dep_str not in deps_returned:
+                deps_returned.append(dep_str)
+    record = {
+        "ts": _utc_now_iso(),
+        "query_id": query_id,
+        "project": project_name,
+        "query": _sanitize_query_text(query),
+        "returned": returned,
+        "deps_returned": deps_returned[:30],
+        "scores": [
+            {
+                "file": r.get("file"),
+                "score": r.get("score"),
+                "dense": r.get("dense"),
+                "lexical": r.get("lexical"),
+                "boost": r.get("boost"),
+                "rrf": r.get("rrf"),
+            }
+            for r in results
+        ],
+        "top_k": top_k,
+        "min_score": min_score,
+        "rel_cutoff": rel_cutoff,
+        "hit_count": len(returned),
+    }
+    log_path = project_root / DEFAULT_FEEDBACK_DIR_REL / QUERIES_LOG_NAME
+    _append_jsonl_with_rotation(log_path, record)
+    return log_path
+
+
+def record_explicit_feedback(
+    project_root: Path,
+    query_id: str,
+    used: list[str],
+    missed: list[str],
+    reason: str = "",
+) -> Path:
+    record = {
+        "ts": _utc_now_iso(),
+        "query_id": query_id.strip(),
+        "used": used,
+        "missed": missed,
+        "reason": _sanitize_query_text(reason, max_len=300),
+    }
+    log_path = project_root / DEFAULT_FEEDBACK_DIR_REL / FEEDBACK_LOG_NAME
+    _append_jsonl_with_rotation(log_path, record)
+    return log_path
 
 # Filtros universales por defecto (agnósticos al proyecto)
 DEFAULT_SKIP_PREFIXES = (
@@ -543,20 +746,37 @@ class ProjectMapEngine:
         embed_batch: int = DEFAULT_EMBED_BATCH,
         api_key: str | None = None,
         extra_skip_prefixes: tuple[str, ...] = (),
+        overrides: dict | None = None,
     ):
+        _ensure_search_deps()
         self.map_path = map_path
         self.host = host
         self.port = port
         self.embed_model = embed_model
         self.embed_batch = embed_batch
         self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY", "")
-        self.extra_skip_prefixes = extra_skip_prefixes
+        self.overrides = overrides if isinstance(overrides, dict) else {}
+
+        ov_weights = self.overrides.get("weights") if isinstance(self.overrides.get("weights"), dict) else {}
+        self.w_dense = float(ov_weights.get("dense", W_DENSE))
+        self.w_lexical = float(ov_weights.get("lexical", W_LEXICAL))
+        self.w_boost = float(ov_weights.get("boost", W_BOOST))
+        self.dense_floor = float(ov_weights.get("dense_floor", DENSE_FLOOR))
+
+        ov_skip = tuple(
+            p.replace("\\", "/").strip().lower()
+            for p in (self.overrides.get("skip_prefixes") or [])
+            if isinstance(p, str) and p.strip()
+        )
+        self.extra_skip_prefixes = tuple(dict.fromkeys(ov_skip + tuple(extra_skip_prefixes)))
         self.client = QdrantClient(host=self.host, port=self.port)
 
         self.data = self._load_data(map_path)
         self.project_name = self.data.get("project_name", "proyecto")
         self.collection_name = collection or f"pm_{_safe_slug(self.project_name)}"
-        self.custom_synonyms = self.data.get("metadata", {}).get("synonyms", {})
+        map_syns = self.data.get("metadata", {}).get("synonyms", {})
+        ov_syns = self.overrides.get("synonyms", {})
+        self.custom_synonyms = _merge_synonyms(map_syns, ov_syns)
         self._idf: dict[str, float] | None = None
 
     def _load_data(self, path_str: str) -> dict:
@@ -874,7 +1094,7 @@ class ProjectMapEngine:
             payload = pt.payload or {}
             dense_vec = np.asarray(pt.vector["dense"], dtype=np.float32)
             cosine = float(np.dot(dense_vec, query_dense))
-            dense_norm = max(0.0, min(1.0, (cosine - DENSE_FLOOR) / (1.0 - DENSE_FLOOR)))
+            dense_norm = max(0.0, min(1.0, (cosine - self.dense_floor) / max(1e-6, 1.0 - self.dense_floor)))
 
             # Puntuación léxica (incluye symbols, path, contracts, context, summary, imports y dependents)
             doc_symbols = set(tokenize(" ".join(payload.get("functions", []) + payload.get("classes", []) + payload.get("exports", []))))
@@ -941,7 +1161,7 @@ class ProjectMapEngine:
                         boost_hits.append(f"{label} {hit}")
                         break
 
-            final = W_DENSE * dense_norm + W_LEXICAL * lex_norm + W_BOOST * boost
+            final = self.w_dense * dense_norm + self.w_lexical * lex_norm + self.w_boost * boost
             results.append({
                 "file": payload.get("file"),
                 "score": round(final, 4),
@@ -1006,13 +1226,15 @@ def build_parser() -> argparse.ArgumentParser:
         description="Búsqueda semántica híbrida (denso + sparse) y RAG sobre cualquier project_map.json con Qdrant."
     )
     parser.add_argument("query", nargs="*", help="Consulta en lenguaje natural")
-    parser.add_argument("--top-k", type=int, default=5, help="Cantidad de resultados (def: 5)")
-    parser.add_argument("--min-score", type=float, default=0.2, help="Umbral mínimo de score combinado (def: 0.2)")
-    parser.add_argument("--rel-cutoff", type=float, default=0.45, help="Descarta resultados con score < rel*score_top (def: 0.45; 0 desactiva)")
+    parser.add_argument("--top-k", type=int, default=None, help="Cantidad de resultados (def: 5 o rag-overrides.json)")
+    parser.add_argument("--min-score", type=float, default=None, help="Umbral mínimo de score combinado (def: 0.2 o rag-overrides.json)")
+    parser.add_argument("--rel-cutoff", type=float, default=None, help="Descarta resultados con score < rel*score_top (def: 0.45 o rag-overrides.json; 0 desactiva)")
     parser.add_argument("--no-deps", action="store_true", help="Oculta dependencias locales (deps:) en salida --rag")
     parser.add_argument("--include-meta", action="store_true", help="Incluye docs meta ([arquitectura]/[proyecto])")
     parser.add_argument("--verbose", action="store_true", help="Muestra mensajes informativos en stderr")
     parser.add_argument("--map", dest="map_path", default=DEFAULT_MAP_PATH, help="Ruta al archivo project_map.json (def: <raíz>/.agents/skills/project-mapper/resources/project_map.json)")
+    parser.add_argument("--project-root", dest="project_root", default=None, help="Raíz del proyecto para overrides y rag-feedback")
+    parser.add_argument("--config", dest="config_path", default=None, help="Ruta alternativa a rag-overrides.json")
     parser.add_argument("--collection", default=None, help="Nombre de colección (def: derivado de project_name)")
     parser.add_argument("--reindex", action="store_true", help="Fuerza la reindexación")
     parser.add_argument("--include-all", action="store_true", help="Incluye archivos filtrados por ruido")
@@ -1025,6 +1247,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--embed-batch", type=int, default=DEFAULT_EMBED_BATCH, help="Batch size de embeddings (def: 64)")
     parser.add_argument("--api-key", default=None, help="API key de OpenRouter")
     parser.add_argument("--skip-prefix", action="append", default=[], help="Prefijos adicionales a ignorar (repetible)")
+    parser.add_argument("--no-log", action="store_true", help="No registra la consulta en .agents/rag-feedback/queries.jsonl")
+    parser.add_argument("--feedback", default=None, help="Registra feedback explícito para un query_id (no requiere Qdrant ni API key)")
+    parser.add_argument("--used", action="append", default=[], help="Archivos devueltos útiles (repetible o separados por comas)")
+    parser.add_argument("--missed", action="append", default=[], help="Archivos correctos que faltaron (repetible o separados por comas)")
+    parser.add_argument("--reason", default="", help="Motivo del feedback (ej. 'faltaba sinónimo')")
     return parser
 
 
@@ -1033,6 +1260,27 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     global VERBOSE
     VERBOSE = args.verbose
+
+    target_root = resolve_target_project_root(args.map_path, args.project_root)
+
+    # Fast-path: registrar feedback explícito sin Qdrant ni OpenRouter
+    if args.feedback is not None:
+        qid = str(args.feedback).strip()
+        if not qid:
+            print("ERROR: --feedback requiere un query_id válido.", file=sys.stderr)
+            return 1
+        used_list = _split_csv_list(args.used)
+        missed_list = _split_csv_list(args.missed)
+        log_path = record_explicit_feedback(target_root, qid, used_list, missed_list, args.reason)
+        print(f"Feedback registrado para {qid} en {log_path}")
+        return 0
+
+    overrides = load_rag_overrides(target_root, args.config_path)
+    ov_thresh = overrides.get("thresholds") if isinstance(overrides.get("thresholds"), dict) else {}
+    top_k = args.top_k if args.top_k is not None else int(ov_thresh.get("top_k", 5))
+    min_score = args.min_score if args.min_score is not None else float(ov_thresh.get("min_score", 0.2))
+    rel_cutoff = args.rel_cutoff if args.rel_cutoff is not None else float(ov_thresh.get("rel_cutoff", 0.45))
+    disable_log = args.no_log or os.environ.get("RAG_NO_LOG", "").strip() in {"1", "true", "yes"}
 
     api_key = args.api_key or os.environ.get("OPENROUTER_API_KEY", "")
     if not api_key:
@@ -1049,6 +1297,7 @@ def main(argv: list[str] | None = None) -> int:
             embed_batch=args.embed_batch,
             api_key=api_key,
             extra_skip_prefixes=tuple(args.skip_prefix),
+            overrides=overrides,
         )
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -1062,23 +1311,36 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     def run_query(q: str):
+        query_id = _make_query_id(q)
         results = engine.search(
             q,
-            top_k=args.top_k,
-            min_score=args.min_score,
+            top_k=top_k,
+            min_score=min_score,
             include_meta=args.include_meta,
-            rel_cutoff=args.rel_cutoff,
+            rel_cutoff=rel_cutoff,
         )
+        if not disable_log:
+            record_query_log(
+                project_root=target_root,
+                query_id=query_id,
+                query=q,
+                project_name=engine.project_name,
+                results=results,
+                top_k=top_k,
+                min_score=min_score,
+                rel_cutoff=rel_cutoff,
+            )
         if args.json:
             slim = [{k: v for k, v in r.items() if k not in DEBUG_FIELDS} for r in results]
             print(json.dumps(
-                {"query": q, "project": engine.project_name, "results": slim},
+                {"query_id": query_id, "query": q, "project": engine.project_name, "results": slim},
                 ensure_ascii=False, separators=(",", ":"),
             ))
         elif args.rag:
             print(format_rag_context(results, engine.project_name, include_deps=not args.no_deps))
+            print(f"[query_id: {query_id}]")
         else:
-            print(f'\nConsulta: "{q}" (Proyecto: {engine.project_name})')
+            print(f'\nConsulta: "{q}" (Proyecto: {engine.project_name} | query_id: {query_id})')
             print("=" * 72)
             if not results:
                 print("No se encontraron resultados relevantes.")
