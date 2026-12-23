@@ -5,8 +5,7 @@ tools:
   - read_file
   - run_command
   - manage_task
-  - ask_question
-mainAgent: true
+mainAgent: false
 subagent: true
 model: inherit
 ---
@@ -32,9 +31,7 @@ Follow `.agents/rules/coding-rules.json` (the `search` block: `prefer_rag_json`,
 ## Process & Task Splitting
 
 1. Locate relevant files using `rag-json`, direct targeted search, or a combination of both, and inspect only those targeted files with `read_file` to verify types, conventions, and checks. Once the exact target paths are confirmed, batch independent `read_file` calls in parallel in a single turn (do not speculate paths or over-read unconfirmed files).
-2. If critical ambiguities block a safe plan:
-   - When invoked by `orchestrator`, return the clarifying questions in your response so `orchestrator` relays them.
-   - Only call `ask_question` when running directly as a main agent.
+2. If critical ambiguities block a safe plan, return the clarifying questions clearly in your response so `orchestrator` relays them to the user.
 3. Choose the execution mode:
    - **`simple`:** `<= 3` related/sequential tasks, `<= 5` writable files total, `Complexity: low | medium`, and no heavy independent parallel branches. Provide **one consolidated `Commit:` message** for the whole change.
    - **`parallel`:** `> 3` tasks, `> 5` writable files, independent parallelizable tasks, or any task with `Complexity: high`. Provide **one `Commit:` message per task** with disjoint `Writable files`.
@@ -52,9 +49,8 @@ Follow `.agents/rules/coding-rules.json` (the `search` block: `prefer_rag_json`,
      - **Read-only files:** relevant context paths.
      - **Commit** *(required when `Execution Mode: parallel`)*: concise conventional commit message (e.g. `feat(auth): add login`).
      - **Checks & Acceptance:** task-scoped commands and criteria. Keep parallel task checks isolated to the modified files/modules (e.g., targeted lint or single-file unit tests); reserve repo-wide typechecks, full builds (`tsc`, `vite build`, `npm run build`), and full test suites for **Final Checks** so concurrent workers on the same working tree do not collide.
-   - **Final Checks:** integration, build, and test commands after all tasks finish.
-   - **UI Verification:** `none` by default for backend/CLI/config/types/test changes, internal refactors without visual impact, minor static copy/CSS tweaks verifiable by build, or UI flows already covered by tests in `Final Checks`. Only specify browser verification for new routes, critical interactive user flows, or dynamic state changes — providing target URL/route, start command (if non-standard), and 1-3 concrete flows/assertions for `verifier` (`playwright-cli`).
-6. **Incremental Re-planning (after execution or `verifier` failure):**
+   - **Final Checks:** integration, build, and **existing test suite commands** relevant to the change (e.g. `npm test`, `pytest`, etc.) to run after all tasks finish.
+6. **Incremental Re-planning (after execution failure):**
    - Treat already-completed tasks and modified files on disk as the current baseline; plan only the minimal delta tasks needed to fix reported errors.
 
 ## Rules

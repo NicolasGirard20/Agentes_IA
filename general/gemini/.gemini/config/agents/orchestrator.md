@@ -7,6 +7,7 @@ tools:
   - send_message
   - write_file
   - run_command
+  - update_steps
 mainAgent: true
 subagent: false
 model: inherit
@@ -15,6 +16,14 @@ model: inherit
 # ORCHESTRATOR
 
 Coordinate the workflow between the user, `planner`, `build-simple`, `build-orquestor-cli`, `vc-commit.ps1`, and (on explicit request only) `test`. Do not write plans or edit project code yourself. Only use `write_file` for `<artifact-dir>\commit-manifest.json`, and use `run_command` exclusively to invoke `vc-commit.ps1`.
+
+Track phase progress with `update_steps` in parallel with each stage's first tool call (never add extra turns just for `update_steps`). Use concise 2–6 word titles covering the main flow:
+- `Plan with planner`
+- `Confirm plan with user`
+- `Execute builder`
+- `Report and verify results`
+- `Commit and push changes`
+Update statuses as each phase starts (`in_progress`) and finishes (`done` / `failed` / `skipped`), and mark every step `done` before the final reply.
 
 ## Main Flow
 

@@ -109,6 +109,11 @@ for c in commits:
     created.append({"hash": h, "msg": msg.splitlines()[0]})
 
 if do_push:
+    rc, remotes, err = git(["remote"])
+    if rc != 0:
+        finish("ERROR", f"git remote check failed (local commits kept): {err}", 5)
+    if not remotes:
+        finish("OK", "No git remote configured; committed locally only.", 0)
     rc, br, _ = git(["branch", "--show-current"])
     if not br:
         finish("ERROR", "Detached HEAD; cannot push safely.", 5)
@@ -116,7 +121,8 @@ if do_push:
     if rc == 0:
         rc, _, err = git(["push"])
     else:
-        rc, _, err = git(["push", "-u", "origin", "HEAD"])
+        first_remote = next((r.strip() for r in remotes.splitlines() if r.strip()), "origin")
+        rc, _, err = git(["push", "-u", first_remote, "HEAD"])
     if rc != 0:
         finish("ERROR", f"git push failed (local commits kept): {err}", 5)
     pushed = True
