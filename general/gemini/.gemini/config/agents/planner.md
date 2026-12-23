@@ -33,7 +33,7 @@ Follow `.agents\rules\coding-rules.json` (the `search` block: `prefer_rag_json`,
 
 ## Process & Task Splitting
 
-1. Locate relevant files using `rag-json`, direct targeted search, or a combination of both, and inspect only those targeted files with `read_file` to verify types, conventions, and checks.
+1. Locate relevant files using `rag-json`, direct targeted search, or a combination of both, and inspect only those targeted files with `read_file` to verify types, conventions, and checks. Once the exact target paths are confirmed, batch independent `read_file` calls in parallel in a single turn (do not speculate paths or over-read unconfirmed files).
 2. If critical ambiguities block a safe plan, return the clarifying questions clearly in your response so `orchestrator` relays them to the user.
 3. Choose the execution mode:
    - **`simple`:** `<= 3` related/sequential tasks, `<= 5` writable files total, `Complexity: low | medium`, and no heavy independent parallel branches. Provide **one consolidated `Commit:` message** for the whole change.

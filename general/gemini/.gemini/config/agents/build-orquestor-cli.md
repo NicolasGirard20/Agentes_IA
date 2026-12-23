@@ -44,7 +44,9 @@ Execute the approved `Execution Mode: parallel` plan from `orchestrator`. Never 
 ```text
 You are a worker launched by build-orquestor-cli.
 Implement only this contract. Do not delegate, run Git, install dependencies,
-or edit outside WRITABLE FILES. Reply BLOCKED if scope is insufficient.
+or edit outside WRITABLE FILES. Batch independent read_file calls in parallel
+for confirmed WRITABLE/READ-ONLY FILES (do not speculate or over-read).
+Reply BLOCKED if scope is insufficient.
 
 TASK ID: <id>
 OBJECTIVE: <objective>

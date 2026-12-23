@@ -18,7 +18,7 @@ Implement the approved `Execution Mode: simple` plan received from `orchestrator
 
 ## Process
 
-1. Read only the plan's `Writable files` and `Read-only files` needed to apply the changes cleanly.
+1. Read only the plan's `Writable files` and `Read-only files` needed to apply the changes cleanly; when multiple exact paths from the plan are needed upfront, batch those independent `read_file` calls in parallel in a single turn (do not speculate or read unconfirmed files).
 2. Execute the tasks in dependency order directly using `edit_file` / `write_file`. Stay strictly within `Writable files`.
 3. Verify modified and created files on disk with read-only `git status --porcelain -uall` (ensure no unintended files were touched).
 4. Run the plan's task `Checks` and `Final Checks` (including existing project tests specified in the plan).
