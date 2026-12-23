@@ -1,0 +1,25 @@
+services:
+  monitor-tokens:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: monitor-tokens
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3737}:3737"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3737"
+      AGY_BRAIN_DIR: "/data/brain"
+      LIGHT_MODEL: "${LIGHT_MODEL:-gemini-4-hydrogen-low}"
+      AGY_BRIDGE_URL: "${AGY_BRIDGE_URL:-http://host.docker.internal:3738}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - "${AGY_BRAIN_HOST_DIR:-C:/Users/fn.girard/.gemini/antigravity-cli/brain}:/data/brain:ro"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3737/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s

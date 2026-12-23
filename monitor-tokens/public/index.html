@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>agy Monitor v2 — Tokens en Tiempo Real</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='50%25' stop-color='%232dd4bf'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%230a0e16'/%3E%3Crect x='1' y='1' width='30' height='30' rx='7' fill='none' stroke='url(%23g)' stroke-opacity='.45' stroke-width='1.5'/%3E%3Cpolyline points='5,19 10,19 13,10 17,22 20,14 23,19 27,19' fill='none' stroke='url(%23g)' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #06080d;
@@ -771,34 +772,174 @@
     gap: 8px;
   }
 
-  /* DATE FILTER INPUT */
-  .date-filter {
-    display: inline-flex;
+  /* CHART X-AXIS RANGE CONTROLS */
+  .axis-range-bar {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--bd-soft);
+    font-size: 11.5px;
+    color: var(--tx-3);
   }
-  .date-filter input[type="date"] {
-    padding: 5px 10px;
-    font-size: 12px;
+  .axis-range-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
+  .axis-range-label {
+    font-weight: 600;
+    color: var(--tx-2);
+  }
+  .axis-range-bar select {
+    padding: 4px 8px;
+    font-size: 11.5px;
     font-family: var(--font-mono);
     background: var(--surface-0);
     border: 1px solid var(--bd);
-    border-radius: 8px;
+    border-radius: 7px;
     color: var(--tx);
     color-scheme: dark;
     outline: none;
+    max-width: 170px;
+    cursor: pointer;
   }
-  .date-filter input[type="date"]:focus {
+  .axis-range-bar select:focus {
     border-color: var(--blue);
     box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.14);
   }
-  .date-clear {
-    padding: 5px 9px;
-    font-size: 11.5px;
-    border-radius: 8px;
+  .axis-range-bar select:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .axis-reset {
+    padding: 4px 9px;
+    font-size: 11px;
+    border-radius: 7px;
     display: none;
   }
-  .date-clear.visible { display: inline-flex; }
+  .axis-reset.visible { display: inline-flex; }
+  .axis-hint {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--tx-3);
+  }
+
+  /* STARTUP & SESSION LOADING OVERLAYS */
+  .app-loader {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 35%, rgba(30, 58, 138, 0.22), rgba(7, 10, 17, 0.96) 60%);
+    backdrop-filter: blur(16px);
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.28s ease, visibility 0.28s ease;
+  }
+  .app-loader.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .app-loader-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 30px 38px;
+    min-width: 280px;
+    max-width: 360px;
+    border-radius: 18px;
+    background: rgba(13, 18, 30, 0.88);
+    border: 1px solid rgba(96, 165, 250, 0.22);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    text-align: center;
+  }
+  .loader-ring {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 3px solid rgba(96, 165, 250, 0.16);
+    border-top-color: var(--blue);
+    border-right-color: var(--violet);
+    animation: loader-spin 0.85s linear infinite;
+  }
+  .loader-ring.sm {
+    width: 14px;
+    height: 14px;
+    border-width: 2px;
+  }
+  @keyframes loader-spin {
+    to { transform: rotate(360deg); }
+  }
+  .app-loader-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--tx);
+  }
+  .app-loader-sub {
+    font-size: 12.5px;
+    color: var(--tx-2);
+    min-height: 18px;
+  }
+  .loader-bar {
+    width: 100%;
+    height: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    position: relative;
+  }
+  .loader-bar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 42%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--blue), var(--violet));
+    animation: loader-slide 1.2s ease-in-out infinite;
+  }
+  @keyframes loader-slide {
+    0% { left: -45%; }
+    100% { left: 105%; }
+  }
+  .session-loader {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translate(-50%, -18px);
+    z-index: 9000;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(13, 18, 30, 0.94);
+    border: 1px solid rgba(96, 165, 250, 0.3);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(12px);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--tx);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+  }
+  .session-loader.visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+  }
 
   /* SEGMENTED PILL CONTROLS */
   .seg {
@@ -1463,11 +1604,34 @@
   /* =========================================================
      COMPARE & DIAGNOSTICS VIEW
      ========================================================= */
-  .cmp-selectors {
+  #view-compare .cmp-only { display: none !important; }
+  #view-compare.is-comparing .cmp-only { display: revert !important; }
+  #view-compare.is-comparing #cmpDeltaGrid.cmp-only { display: grid !important; }
+  #view-compare.is-comparing #cmpVerdictCard.cmp-only { display: flex !important; }
+  #view-compare.is-comparing #cmpDiffGrid.cmp-only { display: grid !important; }
+  #view-compare.is-comparing #btnSwapAB.cmp-only { display: inline-flex !important; }
+  #view-compare.is-comparing #cmpPickerB.cmp-only { display: block !important; }
+  #view-compare.is-comparing #scoreCardB.cmp-only { display: flex !important; }
+
+  #view-compare .cmp-selectors {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     align-items: stretch;
+  }
+  #view-compare.is-comparing .cmp-selectors {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  #view-compare #cmpScoreGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #view-compare.is-comparing #cmpScoreGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @media (max-width: 1180px) {
+    #view-compare.is-comparing #cmpScoreGrid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .cmp-picker {
     position: relative;
@@ -1898,11 +2062,11 @@
           </span>
         </button>
 
-        <button type="button" role="tab" class="nav-item" data-view="compare" aria-selected="false" title="Comparar sesiones y Diagnóstico">
+        <button type="button" role="tab" class="nav-item" data-view="compare" aria-selected="false" title="Diagnóstico de sesión y comparación opcional">
           <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><path d="M2 20h20"/></svg>
           <span class="nav-text">
-            <span>Comparar &amp; Diagnóstico</span>
-            <span class="nav-sub">A vs B y Buenas Prácticas</span>
+            <span>Diagnóstico</span>
+            <span class="nav-sub">Buenas Prácticas y Análisis</span>
           </span>
         </button>
       </nav>
@@ -1991,8 +2155,8 @@
     </header>
 
     <div id="offlineBanner" class="offline-banner">
-      <strong>Servidor local no detectado.</strong> Iniciá el servidor desde la raíz del proyecto con
-      <code>node simulador/agy-tokens-server.js</code> y abrí <code>http://127.0.0.1:3737/agy-tokens-v2.html</code>.
+      <strong>Servidor no detectado.</strong> Iniciá el contenedor desde <code>monitor-tokens/</code> con
+      <code>docker compose up -d --build</code> (o <code>node src/server.js</code>) y abrí <code>http://localhost:3737</code>.
     </div>
 
     <main class="canvas">
@@ -2008,11 +2172,6 @@
               <button type="button" data-dash-limit="200">200</button>
               <button type="button" data-dash-limit="100">100</button>
               <button type="button" data-dash-limit="40">40</button>
-            </div>
-            <div class="date-filter">
-              <span style="font-size:11.5px;color:var(--tx-3);font-weight:600;margin-left:6px;">Día:</span>
-              <input id="dashDayInput" type="date" aria-label="Filtrar dashboard por día" title="Filtrar dashboard por un día específico">
-              <button id="btnClearDashDay" type="button" class="subtle date-clear" title="Quitar filtro por día">✕</button>
             </div>
           </div>
           <div class="toolbar-group">
@@ -2067,9 +2226,9 @@
             </div>
             <div class="toolbar-group">
               <div class="seg" role="group" aria-label="Agrupación temporal">
-                <button type="button" class="active" data-gran="month">Por Mes</button>
+                <button type="button" data-gran="month">Por Mes</button>
                 <button type="button" data-gran="week">Por Semana</button>
-                <button type="button" data-gran="day">Por Día</button>
+                <button type="button" class="active" data-gran="day">Por Día</button>
               </div>
               <div class="seg" role="group" aria-label="Visualización del gráfico">
                 <button type="button" class="active" data-pmetric="stacked">Desglosado</button>
@@ -2081,6 +2240,17 @@
           </div>
 
           <div class="chart-stage">
+            <div class="axis-range-bar">
+              <div class="axis-range-controls">
+                <span class="axis-range-label">Eje X:</span>
+                <label for="periodXStart">Desde</label>
+                <select id="periodXStart" aria-label="Inicio del eje X" title="Acortar o agrandar desde qué período comienza el eje X"></select>
+                <label for="periodXEnd">Hasta</label>
+                <select id="periodXEnd" aria-label="Fin del eje X" title="Acortar o agrandar hasta qué período llega el eje X"></select>
+                <button id="btnResetPeriodX" type="button" class="subtle axis-reset" title="Restablecer al rango completo disponible">Restablecer</button>
+              </div>
+              <span id="periodXHint" class="axis-hint">-</span>
+            </div>
             <svg id="periodChart" viewBox="0 0 880 270" preserveAspectRatio="xMidYMid meet"></svg>
             <div class="chart-meta">
               <div class="legend" id="periodLegend"></div>
@@ -2387,18 +2557,19 @@
       </section>
 
       <!-- =====================================================
-           VISTA 4: COMPARAR & DIAGNÓSTICO (A vs B + PRÁCTICAS)
+           VISTA 4: Diagnóstico (SESIÓN ACTUAL + COMPARACIÓN OPCIONAL)
            ===================================================== -->
       <section class="view" id="view-compare" role="tabpanel">
         <div class="toolbar">
           <div class="toolbar-group">
-            <span style="font-size:12px;color:var(--tx-2);font-weight:600;">Comparación 1 vs 1 + Diagnóstico automático (0 tokens)</span>
+            <span id="cmpModeSubtitle" style="font-size:12px;color:var(--tx-2);font-weight:600;">Diagnóstico de la sesión actual (0 tokens)</span>
           </div>
           <div class="toolbar-group">
             <label class="toggle-chip" title="Incluir reglas específicas del flujo Agentes_IA (rag-json, project_map.json, subagentes)">
               <input id="chkWorkflowRules" type="checkbox" checked>
               Reglas flujo Agentes_IA
             </label>
+            <button type="button" id="btnToggleCompareMode" class="primary" title="Comparar la sesión actual contra otra sesión">⇄ Comparar</button>
           </div>
         </div>
 
@@ -2407,7 +2578,7 @@
           <div class="cmp-picker" id="cmpPickerA">
             <button type="button" class="cmp-picker-btn side-a" id="btnPickA" aria-expanded="false">
               <div class="cmp-picker-top">
-                <span class="pill-tag blue">SESIÓN A</span>
+                <span id="pickABadge" class="pill-tag blue">SESIÓN ACTUAL</span>
                 <span id="pickAId" style="font-size:11px;color:var(--tx-3);font-family:var(--font-mono);">-</span>
               </div>
               <div id="pickAPrompt" class="cmp-picker-prompt">Seleccionar Sesión A…</div>
@@ -2420,16 +2591,16 @@
               <div class="cmp-picker-search">
                 <div class="search-field">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  <input id="txtFilterA" type="search" placeholder="Buscar Sesión A por prompt, modelo, skill o ID...">
+                  <input id="txtFilterA" type="search" placeholder="Buscar sesión por prompt, modelo, skill o ID...">
                 </div>
               </div>
               <div class="cmp-picker-list" id="listPickA"></div>
             </div>
           </div>
 
-          <button type="button" id="btnSwapAB" class="subtle cmp-swap-btn" title="Intercambiar Sesión A y Sesión B">⇄</button>
+          <button type="button" id="btnSwapAB" class="subtle cmp-swap-btn cmp-only" title="Intercambiar Sesión A y Sesión B">⇄</button>
 
-          <div class="cmp-picker" id="cmpPickerB">
+          <div class="cmp-picker cmp-only" id="cmpPickerB">
             <button type="button" class="cmp-picker-btn side-b" id="btnPickB" aria-expanded="false">
               <div class="cmp-picker-top">
                 <span class="pill-tag violet">SESIÓN B</span>
@@ -2454,7 +2625,7 @@
         </div>
 
         <!-- VEREDICTO COMPARATIVO AUTOMÁTICO -->
-        <div class="verdict-card" id="cmpVerdictCard">
+        <div class="verdict-card cmp-only" id="cmpVerdictCard">
           <div class="verdict-head">
             <span class="pill-tag blue">VEREDICTO COMPARATIVO</span>
             <span id="cmpVerdictDelta" class="delta flat">-</span>
@@ -2464,10 +2635,10 @@
         </div>
 
         <!-- 6 TARJETAS DE DELTA DE CONSUMO -->
-        <div class="kpi-grid" id="cmpDeltaGrid"></div>
+        <div class="kpi-grid cmp-only" id="cmpDeltaGrid"></div>
 
         <!-- CURVA ACUMULADA SUPERPUESTA A vs B -->
-        <div class="card">
+        <div class="card cmp-only" id="cmpCurveCard">
           <div class="card-head">
             <div class="card-title-wrap">
               <h2 class="card-title">Curva de Consumo Paso a Paso (A vs B)</h2>
@@ -2491,15 +2662,15 @@
           </div>
         </div>
 
-        <!-- PUNTAJE, SEMÁFORO Y BUENAS VS MALAS PRÁCTICAS (LADO A LADO) -->
-        <div class="bento-equal">
+        <!-- PUNTAJE, SEMÁFORO Y BUENAS VS MALAS PRÁCTICAS -->
+        <div class="bento-equal" id="cmpScoreGrid">
           <div class="card" id="scoreCardA">
             <div class="score-head">
               <div class="score-ring">
                 <div id="gradeA" class="grade-box good">-</div>
                 <div>
                   <div style="display:flex;align-items:center;gap:6px;">
-                    <span class="pill-tag blue">SESIÓN A</span>
+                    <span id="scoreBadgeA" class="pill-tag blue">SESIÓN ACTUAL</span>
                     <span id="statusTagA" class="pill-tag">-</span>
                   </div>
                   <div id="scoreTextA" style="font-size:13px;font-weight:700;margin-top:3px;">Puntaje: - / 100</div>
@@ -2510,7 +2681,7 @@
             <div id="practicesBodyA" class="practice-list"></div>
           </div>
 
-          <div class="card" id="scoreCardB">
+          <div class="card cmp-only" id="scoreCardB">
             <div class="score-head">
               <div class="score-ring">
                 <div id="gradeB" class="grade-box good">-</div>
@@ -2529,7 +2700,7 @@
         </div>
 
         <!-- COMPARACIÓN DE MODELOS -->
-        <div class="card">
+        <div class="card cmp-only" id="cmpModelsCard">
           <div class="card-head">
             <div class="card-title-wrap">
               <h2 class="card-title">Modelos Usados (A vs B)</h2>
@@ -2546,7 +2717,7 @@
         </div>
 
         <!-- DIFF DE TOOLS Y SKILLS -->
-        <div class="bento-equal">
+        <div class="bento-equal cmp-only" id="cmpDiffGrid">
           <div class="card">
             <div class="card-head">
               <div class="card-title-wrap">
@@ -2606,8 +2777,8 @@
             <span id="cmpAskMeta" class="pill-tag">En espera</span>
           </div>
           <div class="ask-row">
-            <input id="txtCmpAsk" type="text" placeholder="Pregunta puntual opcional (ej: ¿por qué B re-leyó tantos archivos?) — dejalo vacío para análisis completo">
-            <button type="button" id="btnCmpAsk" class="primary">✨ Comparar A vs B con agy liviano</button>
+            <input id="txtCmpAsk" type="text" placeholder="Pregunta puntual opcional sobre esta sesión — dejalo vacío para análisis completo">
+            <button type="button" id="btnCmpAsk" class="primary">✨ Analizar sesión con agy liviano</button>
           </div>
           <div id="cmpAskOut" class="ask-output"></div>
         </div>
@@ -2623,6 +2794,20 @@
       </section>
     </main>
   </div>
+</div>
+
+<div id="appLoader" class="app-loader" role="status" aria-live="polite" aria-label="Cargando monitor de tokens">
+  <div class="app-loader-card">
+    <div class="loader-ring"></div>
+    <div class="app-loader-title">Cargando agy Monitor</div>
+    <div id="appLoaderSub" class="app-loader-sub">Escaneando sesiones y métricas…</div>
+    <div class="loader-bar"></div>
+  </div>
+</div>
+
+<div id="sessionLoader" class="session-loader" role="status" aria-live="polite">
+  <div class="loader-ring sm"></div>
+  <span id="sessionLoaderText">Cargando sesión…</span>
 </div>
 
 <div id="tooltip" class="tooltip" role="tooltip"></div>
@@ -2651,8 +2836,8 @@
       sub: 'Skills históricas y ranking acumulado de sesiones'
     },
     compare: {
-      title: 'Comparar & Diagnóstico',
-      sub: 'Diferencia de consumo entre dos sesiones y detección de buenas vs malas prácticas'
+      title: 'Diagnóstico',
+      sub: 'Puntaje de buenas prácticas, análisis cualitativo bajo demanda y comparación opcional'
     }
   };
 
@@ -2664,14 +2849,17 @@
     currentDetail: null,
     dashboard: null,
     dashLimit: 'all',
-    dashGran: 'month',
-    dashDay: '',
+    dashGran: 'day',
     periodMetric: 'stacked',
+    periodXStart: '',
+    periodXEnd: '',
+    periodXShowAll: false,
     modelGroup: 'exact',
     modelMetric: 'totalTokens',
     showUnusedModels: true,
     stepFilter: 'all',
     expandedTool: null,
+    cmpMode: false,
     cmpIdA: null,
     cmpIdB: null,
     cmpData: null,
@@ -2779,10 +2967,11 @@
     document.querySelectorAll('.view').forEach(v => {
       v.classList.toggle('active', v.id === `view-${view}`);
     });
-    if (view === 'dashboard' && !state.dashboard) fetchDashboard();
+    if (view === 'dashboard' && !state.dashboard) fetchDashboard({ showLoader: true });
     if (view === 'compare') {
       ensureCompareDefaults();
-      if (state.cmpIdA && state.cmpIdB) fetchCompare();
+      applyCompareModeUI();
+      if (state.cmpIdA) fetchCompare();
     }
   }
 
@@ -2798,6 +2987,31 @@
     btn.className = `live-pill ${mode}`;
     $('liveLabel').textContent = text;
     $('offlineBanner').style.display = mode === 'offline' ? 'block' : 'none';
+  }
+
+  /* LOADING INDICATORS */
+  let loaderDepth = 0;
+  function showSessionLoader(message = 'Cargando sesión…') {
+    loaderDepth += 1;
+    const el = $('sessionLoader');
+    const txt = $('sessionLoaderText');
+    if (txt) txt.textContent = message;
+    if (el) el.classList.add('visible');
+  }
+  function hideSessionLoader() {
+    loaderDepth = Math.max(0, loaderDepth - 1);
+    if (loaderDepth === 0) {
+      const el = $('sessionLoader');
+      if (el) el.classList.remove('visible');
+    }
+  }
+  function setAppLoaderText(text) {
+    const sub = $('appLoaderSub');
+    if (sub) sub.textContent = text;
+  }
+  function hideAppLoader() {
+    const el = $('appLoader');
+    if (el) el.classList.add('hidden');
   }
 
   /* DATA FETCHING */
@@ -2826,27 +3040,42 @@
     }
   }
 
-  async function fetchDetail(id) {
+  async function fetchDetail(id, { showLoader = false } = {}) {
+    if (showLoader) showSessionLoader(`Cargando sesión #${String(id).slice(0, 8)}…`);
     try {
       const res = await fetch(`/api/sessions/${encodeURIComponent(id)}`, { cache: 'no-store' });
       if (!res.ok) return;
-      const prevId = state.currentDetail && state.currentDetail.id;
-      if (id !== prevId) state.expandedTool = null;
-      state.currentDetail = await res.json();
-      renderDetail(state.currentDetail);
+      const next = await res.json();
+      const prev = state.currentDetail;
+      const prevId = prev && prev.id;
+      const sameSession = prevId === next.id;
+      if (!sameSession) state.expandedTool = null;
+      const unchanged = sameSession
+        && prev.updatedAt === next.updatedAt
+        && prev.totalSteps === next.totalSteps
+        && prev.totalTokens === next.totalTokens
+        && (prev.tools ? prev.tools.length : 0) === (next.tools ? next.tools.length : 0);
+      state.currentDetail = next;
+      if (!unchanged) {
+        renderDetail(next);
+      } else {
+        $('detUpdated').textContent = next.updatedAt ? `Actualizado hace ${relTime(next.updatedAt)}` : '';
+      }
       renderRailSession();
     } catch {
       // ignore transient error
+    } finally {
+      if (showLoader) hideSessionLoader();
     }
   }
 
-  async function fetchDashboard({ refreshModels = false } = {}) {
+  async function fetchDashboard({ refreshModels = false, showLoader = false } = {}) {
+    if (showLoader) showSessionLoader(refreshModels ? 'Actualizando modelos…' : 'Cargando dashboard…');
     try {
       const qs = new URLSearchParams({
         granularity: state.dashGran,
         limit: state.dashLimit
       });
-      if (state.dashDay) qs.set('day', state.dashDay);
       if (refreshModels) qs.set('refreshModels', '1');
       const res = await fetch(`/api/dashboard?${qs.toString()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -2855,6 +3084,8 @@
       renderDashboard();
     } catch {
       // handled by offline banner
+    } finally {
+      if (showLoader) hideSessionLoader();
     }
   }
 
@@ -2921,7 +3152,7 @@
         state.selectedId = s.id;
         renderSessions();
         renderRailSession();
-        fetchDetail(s.id);
+        fetchDetail(s.id, { showLoader: true });
         setSessionsOpen(false);
         setView('detail');
       });
@@ -2988,6 +3219,85 @@
     updateSortHeaders();
   }
 
+  function syncPeriodXControls(periods) {
+    const startSel = $('periodXStart');
+    const endSel = $('periodXEnd');
+    const resetBtn = $('btnResetPeriodX');
+    const hintEl = $('periodXHint');
+
+    if (!periods || periods.length === 0) {
+      if (startSel) { startSel.innerHTML = ''; startSel.disabled = true; }
+      if (endSel) { endSel.innerHTML = ''; endSel.disabled = true; }
+      if (resetBtn) resetBtn.classList.remove('visible');
+      if (hintEl) hintEl.textContent = 'Sin períodos';
+      return [];
+    }
+
+    const keysSig = periods.map(p => p.key).join('|');
+    if (startSel && startSel.dataset.keys !== keysSig) {
+      const opts = periods.map(p => {
+        const txt = p.range ? `${p.label} (${p.range})` : p.label;
+        return `<option value="${esc(p.key)}">${esc(txt)}</option>`;
+      }).join('');
+      startSel.innerHTML = opts;
+      startSel.dataset.keys = keysSig;
+      if (endSel) {
+        endSel.innerHTML = opts;
+        endSel.dataset.keys = keysSig;
+      }
+    }
+
+    let startIdx = periods.findIndex(p => p.key === state.periodXStart);
+    let endIdx = periods.findIndex(p => p.key === state.periodXEnd);
+
+    if (state.dashGran === 'day' && !state.periodXShowAll && (startIdx < 0 || endIdx < 0)) {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const monthStart = `${yyyy}-${mm}-01`;
+      const todayStr = `${yyyy}-${mm}-${dd}`;
+      const defStart = periods.findIndex(p => p.key >= monthStart && p.key <= todayStr);
+      let defEnd = -1;
+      for (let i = periods.length - 1; i >= 0; i--) {
+        if (periods[i].key >= monthStart && periods[i].key <= todayStr) {
+          defEnd = i;
+          break;
+        }
+      }
+      if (defStart >= 0 && defEnd >= defStart) {
+        if (startIdx < 0) startIdx = defStart;
+        if (endIdx < 0) endIdx = defEnd;
+      }
+    }
+
+    if (startIdx < 0) startIdx = 0;
+    if (endIdx < 0) endIdx = periods.length - 1;
+    if (startIdx > endIdx) endIdx = startIdx;
+
+    state.periodXStart = periods[startIdx].key;
+    state.periodXEnd = periods[endIdx].key;
+
+    if (startSel) {
+      startSel.value = state.periodXStart;
+      startSel.disabled = periods.length <= 1;
+    }
+    if (endSel) {
+      endSel.value = state.periodXEnd;
+      endSel.disabled = periods.length <= 1;
+    }
+
+    const isNarrowed = startIdx > 0 || endIdx < periods.length - 1;
+    if (resetBtn) resetBtn.classList.toggle('visible', isNarrowed);
+
+    const visibleCount = endIdx - startIdx + 1;
+    if (hintEl) {
+      hintEl.textContent = `Mostrando ${visibleCount} de ${periods.length} · Límites: ${periods[0].label} — ${periods[periods.length - 1].label}`;
+    }
+
+    return periods.slice(startIdx, endIdx + 1);
+  }
+
   function renderPeriodChart(periods) {
     const svg = $('periodChart');
     const legend = $('periodLegend');
@@ -2996,12 +3306,14 @@
     const isWeek = state.dashGran === 'week';
     const isDay = state.dashGran === 'day';
 
-    if (!periods || periods.length === 0) {
+    const visible = syncPeriodXControls(periods);
+    if (!visible || visible.length === 0) {
       svg.innerHTML = '<text x="440" y="135" text-anchor="middle" fill="#64748b" font-size="13">Sin datos registrados en este alcance</text>';
       legend.innerHTML = '';
       stats.innerHTML = '';
       return;
     }
+    periods = visible;
 
     const W = 880, H = 270, padL = 62, padR = 20, padT = 22, padB = 44;
     const plotW = W - padL - padR;
@@ -3410,7 +3722,7 @@
               <span>Resumen detallado</span>
             </div>
           </div>
-          <div class="tool-sum-empty">Reiniciá <code>agy-tokens-server.js</code> para habilitar el resumen detallado de esta tool.</div>
+          <div class="tool-sum-empty">Reiniciá el servicio <code>monitor-tokens</code> (<code>server.js</code>) para habilitar el resumen detallado de esta tool.</div>
         </div>`;
     }
 
@@ -3558,7 +3870,15 @@
 
   function renderToolsTable(rawTools) {
     const toolsBody = $('toolsBody');
+    const wrap = toolsBody.closest('.tbl-wrap');
+    const prevWrapScroll = wrap ? wrap.scrollTop : 0;
+    const prevSummaryList = toolsBody.querySelector('.tool-summary-list');
+    const prevSummaryScroll = prevSummaryList ? prevSummaryList.scrollTop : 0;
+    const prevExpandedTool = toolsBody.dataset.expandedTool || '';
+    const nextExpandedTool = state.expandedTool || '';
+
     toolsBody.innerHTML = '';
+    toolsBody.dataset.expandedTool = nextExpandedTool;
     const sortedTl = sortRows(rawTools || [], 'tools', {});
     const maxTl = Math.max(1, ...sortedTl.map(x => x.allocatedTokens ?? x.stepTokens ?? 0));
     if (sortedTl.length === 0) {
@@ -3601,6 +3921,12 @@
         expTr.innerHTML = `<td colspan="5">${renderToolSummaryHtml(tl)}</td>`;
         toolsBody.appendChild(expTr);
       }
+    }
+
+    if (wrap) wrap.scrollTop = prevWrapScroll;
+    if (nextExpandedTool && prevExpandedTool === nextExpandedTool) {
+      const nextSummaryList = toolsBody.querySelector('.tool-summary-list');
+      if (nextSummaryList) nextSummaryList.scrollTop = prevSummaryScroll;
     }
   }
 
@@ -3769,7 +4095,7 @@
         tr.addEventListener('click', () => {
           state.selectedId = s.id;
           renderSessions();
-          fetchDetail(s.id);
+          fetchDetail(s.id, { showLoader: true });
           setView('detail');
         });
         topBody.appendChild(tr);
@@ -3790,12 +4116,49 @@
     return `${h}h ${m % 60}m`;
   }
 
+  function applyCompareModeUI() {
+    const viewEl = $('view-compare');
+    if (viewEl) viewEl.classList.toggle('is-comparing', Boolean(state.cmpMode));
+    const btn = $('btnToggleCompareMode');
+    if (btn) {
+      btn.textContent = state.cmpMode ? '✕ Cerrar comparación' : '⇄ Comparar';
+      btn.className = state.cmpMode ? 'subtle' : 'primary';
+      btn.title = state.cmpMode
+        ? 'Volver a vista individual de Diagnóstico'
+        : 'Comparar la sesión actual contra otra sesión';
+    }
+    const sub = $('cmpModeSubtitle');
+    if (sub) {
+      sub.textContent = state.cmpMode
+        ? 'Comparación 1 vs 1 + Diagnóstico automático (0 tokens)'
+        : 'Diagnóstico de la sesión actual (0 tokens)';
+    }
+    const pickABadge = $('pickABadge');
+    if (pickABadge) pickABadge.textContent = state.cmpMode ? 'SESIÓN A' : 'SESIÓN ACTUAL';
+    const scoreBadgeA = $('scoreBadgeA');
+    if (scoreBadgeA) scoreBadgeA.textContent = state.cmpMode ? 'SESIÓN A' : 'SESIÓN ACTUAL';
+    const askBtn = $('btnCmpAsk');
+    if (askBtn && !askBtn.disabled) {
+      askBtn.textContent = state.cmpMode
+        ? '✨ Comparar A vs B con agy liviano'
+        : '✨ Analizar sesión con agy liviano';
+    }
+    const askInput = $('txtCmpAsk');
+    if (askInput) {
+      askInput.placeholder = state.cmpMode
+        ? 'Pregunta puntual opcional (ej: ¿por qué B re-leyó tantos archivos?) — dejalo vacío para análisis completo'
+        : 'Pregunta puntual opcional sobre esta sesión — dejalo vacío para análisis completo';
+    }
+  }
+
   function ensureCompareDefaults() {
     if (state.sessions.length === 0) return;
-    if (!state.cmpIdA) {
+    if (!state.cmpMode && state.selectedId) {
+      state.cmpIdA = state.selectedId;
+    } else if (!state.cmpIdA) {
       state.cmpIdA = state.selectedId || state.sessions[0].id;
     }
-    if (!state.cmpIdB) {
+    if (!state.cmpIdB || state.cmpIdB === state.cmpIdA) {
       const alt = state.sessions.find(s => s.id !== state.cmpIdA);
       state.cmpIdB = alt ? alt.id : state.sessions[0].id;
     }
@@ -3877,11 +4240,12 @@
   }
 
   async function fetchCompare() {
-    if (!state.cmpIdA || !state.cmpIdB) return;
+    if (!state.cmpIdA) return;
+    const idB = state.cmpMode ? (state.cmpIdB || state.cmpIdA) : state.cmpIdA;
     try {
       const qs = new URLSearchParams({
         a: state.cmpIdA,
-        b: state.cmpIdB,
+        b: idB,
         workflow: state.cmpWorkflowRules ? '1' : '0'
       });
       const res = await fetch(`/api/compare?${qs.toString()}`, { cache: 'no-store' });
@@ -4190,6 +4554,19 @@
 
   $('btnPickA').addEventListener('click', () => setCmpPop(state.cmpPopOpen === 'A' ? null : 'A'));
   $('btnPickB').addEventListener('click', () => setCmpPop(state.cmpPopOpen === 'B' ? null : 'B'));
+  $('btnToggleCompareMode').addEventListener('click', () => {
+    state.cmpMode = !state.cmpMode;
+    setCmpPop(null);
+    if (state.cmpMode) {
+      ensureCompareDefaults();
+      applyCompareModeUI();
+      fetchCompare();
+      setTimeout(() => setCmpPop('B'), 40);
+    } else {
+      applyCompareModeUI();
+      fetchCompare();
+    }
+  });
   $('txtFilterA').addEventListener('input', e => { state.cmpFilterA = e.target.value; renderComparePickerList('A'); });
   $('txtFilterB').addEventListener('input', e => { state.cmpFilterB = e.target.value; renderComparePickerList('B'); });
   $('btnSwapAB').addEventListener('click', () => {
@@ -4214,18 +4591,19 @@
     if (!state.cmpIdA) return;
     state.selectedId = state.cmpIdA;
     renderSessions();
-    fetchDetail(state.cmpIdA);
+    fetchDetail(state.cmpIdA, { showLoader: true });
     setView('detail');
   });
   $('btnOpenDetailB').addEventListener('click', () => {
     if (!state.cmpIdB) return;
     state.selectedId = state.cmpIdB;
     renderSessions();
-    fetchDetail(state.cmpIdB);
+    fetchDetail(state.cmpIdB, { showLoader: true });
     setView('detail');
   });
   $('btnCmpAsk').addEventListener('click', async () => {
-    if (!state.cmpIdA || !state.cmpIdB) return;
+    if (!state.cmpIdA) return;
+    const isComparing = Boolean(state.cmpMode && state.cmpIdB);
     const btn = $('btnCmpAsk');
     const out = $('cmpAskOut');
     const meta = $('cmpAskMeta');
@@ -4241,7 +4619,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           idA: state.cmpIdA,
-          idB: state.cmpIdB,
+          idB: isComparing ? state.cmpIdB : state.cmpIdA,
+          mode: isComparing ? 'compare' : 'single',
           prompt: $('txtCmpAsk').value.trim(),
           includeWorkflowRules: state.cmpWorkflowRules
         })
@@ -4262,7 +4641,7 @@
       meta.className = 'pill-tag amber';
     } finally {
       btn.disabled = false;
-      btn.textContent = '✨ Comparar A vs B con agy liviano';
+      applyCompareModeUI();
     }
   });
 
@@ -4304,7 +4683,10 @@
     btn.addEventListener('click', () => {
       document.querySelectorAll('[data-dash-limit]').forEach(b => b.classList.toggle('active', b === btn));
       state.dashLimit = btn.dataset.dashLimit;
-      fetchDashboard();
+      state.periodXStart = '';
+      state.periodXEnd = '';
+      state.periodXShowAll = false;
+      fetchDashboard({ showLoader: true });
     });
   });
 
@@ -4312,25 +4694,46 @@
     btn.addEventListener('click', () => {
       document.querySelectorAll('[data-gran]').forEach(b => b.classList.toggle('active', b === btn));
       state.dashGran = btn.dataset.gran;
-      fetchDashboard();
+      state.periodXStart = '';
+      state.periodXEnd = '';
+      state.periodXShowAll = false;
+      fetchDashboard({ showLoader: true });
     });
   });
 
-  const dashDayInput = $('dashDayInput');
-  const btnClearDashDay = $('btnClearDashDay');
-  if (dashDayInput) {
-    dashDayInput.addEventListener('change', () => {
-      state.dashDay = dashDayInput.value || '';
-      if (btnClearDashDay) btnClearDashDay.classList.toggle('visible', Boolean(state.dashDay));
-      fetchDashboard();
+  const periodXStart = $('periodXStart');
+  const periodXEnd = $('periodXEnd');
+  const btnResetPeriodX = $('btnResetPeriodX');
+  if (periodXStart) {
+    periodXStart.addEventListener('change', () => {
+      const periods = (state.dashboard && state.dashboard.periods) || [];
+      const sIdx = periods.findIndex(p => p.key === periodXStart.value);
+      const eIdx = periods.findIndex(p => p.key === state.periodXEnd);
+      state.periodXStart = periodXStart.value;
+      if (sIdx >= 0 && eIdx >= 0 && sIdx > eIdx) {
+        state.periodXEnd = state.periodXStart;
+      }
+      if (state.dashboard) renderPeriodChart(periods);
     });
   }
-  if (btnClearDashDay) {
-    btnClearDashDay.addEventListener('click', () => {
-      state.dashDay = '';
-      if (dashDayInput) dashDayInput.value = '';
-      btnClearDashDay.classList.remove('visible');
-      fetchDashboard();
+  if (periodXEnd) {
+    periodXEnd.addEventListener('change', () => {
+      const periods = (state.dashboard && state.dashboard.periods) || [];
+      const sIdx = periods.findIndex(p => p.key === state.periodXStart);
+      const eIdx = periods.findIndex(p => p.key === periodXEnd.value);
+      state.periodXEnd = periodXEnd.value;
+      if (sIdx >= 0 && eIdx >= 0 && eIdx < sIdx) {
+        state.periodXStart = state.periodXEnd;
+      }
+      if (state.dashboard) renderPeriodChart(periods);
+    });
+  }
+  if (btnResetPeriodX) {
+    btnResetPeriodX.addEventListener('click', () => {
+      state.periodXStart = '';
+      state.periodXEnd = '';
+      state.periodXShowAll = true;
+      if (state.dashboard) renderPeriodChart(state.dashboard.periods || []);
     });
   }
 
@@ -4391,7 +4794,7 @@
   $('btnRefreshNow').addEventListener('click', async () => {
     const btn = $('btnRefreshNow');
     btn.classList.add('spinning');
-    await Promise.all([fetchSessions(), fetchDashboard()]);
+    await Promise.all([fetchSessions(), fetchDashboard({ showLoader: true })]);
     setTimeout(() => btn.classList.remove('spinning'), 350);
   });
 
@@ -4399,7 +4802,7 @@
     const btn = $('btnSyncModels');
     btn.disabled = true;
     btn.classList.add('spinning');
-    await fetchDashboard({ refreshModels: true });
+    await fetchDashboard({ refreshModels: true, showLoader: true });
     btn.disabled = false;
     btn.classList.remove('spinning');
   });
@@ -4433,9 +4836,18 @@
     }, 2000);
   }
 
-  fetchSessions();
-  fetchDashboard();
-  startTimer();
+  async function boot() {
+    setAppLoaderText('Escaneando sesiones y métricas…');
+    const sessP = fetchSessions().then(() => {
+      setAppLoaderText('Sesiones listas, preparando dashboard…');
+    });
+    const dashP = fetchDashboard();
+    await Promise.allSettled([sessP, dashP]);
+    hideAppLoader();
+    startTimer();
+  }
+
+  boot();
 })();
 </script>
 </body>

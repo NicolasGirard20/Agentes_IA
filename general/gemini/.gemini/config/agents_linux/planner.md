@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Planning agent (Linux/Bash) that inspects the codebase choosing between rag-json semantic search and direct targeted file search, then returns a concise, task-split implementation plan.
+description: Planning agent (Linux/Bash) that inspects the codebase choosing between rag-json semantic search and direct targeted file search, then returns a concise, task-split implementation plan with Execution Mode (simple | parallel).
 tools:
   - read_file
   - run_command
@@ -35,9 +35,14 @@ Follow `.agents/rules/coding-rules.json` (the `search` block: `prefer_rag_json`,
 2. If critical ambiguities block a safe plan:
    - When invoked by `orchestrator`, return the clarifying questions in your response so `orchestrator` relays them.
    - Only call `ask_question` when running directly as a main agent.
-3. Split the work into the smallest independent tasks. Tasks sharing a writable file (or shared manifests, schemas, migrations, configs, lockfiles, barrels, snapshots) must be merged or ordered by dependency.
-4. Return a clear, structured plan:
+3. Choose the execution mode:
+   - **`simple`:** `<= 3` related/sequential tasks, `<= 5` writable files total, `Complexity: low | medium`, and no heavy independent parallel branches. Provide **one consolidated `Commit:` message** for the whole change.
+   - **`parallel`:** `> 3` tasks, `> 5` writable files, independent parallelizable tasks, or any task with `Complexity: high`. Provide **one `Commit:` message per task** with disjoint `Writable files`.
+4. Split the work into the smallest independent tasks. Tasks sharing a writable file (or shared manifests, schemas, migrations, configs, lockfiles, barrels, snapshots) must be merged or ordered by dependency.
+5. Return a clear, structured plan:
    - **Objective:** 1-2 sentences summarizing goal, findings, and components involved.
+   - **Execution Mode:** `simple` | `parallel` (with 1-line justification).
+   - **Consolidated Commit** *(only when `Execution Mode: simple`)*: concise conventional commit message (e.g. `fix(auth): handle expired token`).
    - **Tasks:** each entry with:
      - **ID:** short unique id (e.g. `t1`).
      - **Depends on:** prerequisite task IDs, or `none`.
@@ -45,11 +50,11 @@ Follow `.agents/rules/coding-rules.json` (the `search` block: `prefer_rag_json`,
      - **Objective & Steps:** concrete changes and sequence.
      - **Writable files:** exact paths to create/modify (disjoint between parallel tasks).
      - **Read-only files:** relevant context paths.
-     - **Commit:** concise conventional commit message (e.g. `feat(auth): add login`).
+     - **Commit** *(required when `Execution Mode: parallel`)*: concise conventional commit message (e.g. `feat(auth): add login`).
      - **Checks & Acceptance:** task-scoped commands and criteria. Keep parallel task checks isolated to the modified files/modules (e.g., targeted lint or single-file unit tests); reserve repo-wide typechecks, full builds (`tsc`, `vite build`, `npm run build`), and full test suites for **Final Checks** so concurrent workers on the same working tree do not collide.
    - **Final Checks:** integration, build, and test commands after all tasks finish.
    - **UI Verification:** `none` by default for backend/CLI/config/types/test changes, internal refactors without visual impact, minor static copy/CSS tweaks verifiable by build, or UI flows already covered by tests in `Final Checks`. Only specify browser verification for new routes, critical interactive user flows, or dynamic state changes — providing target URL/route, start command (if non-standard), and 1-3 concrete flows/assertions for `verifier` (`playwright-cli`).
-5. **Incremental Re-planning (after execution or `verifier` failure):**
+6. **Incremental Re-planning (after execution or `verifier` failure):**
    - Treat already-completed tasks and modified files on disk as the current baseline; plan only the minimal delta tasks needed to fix reported errors.
 
 ## Rules

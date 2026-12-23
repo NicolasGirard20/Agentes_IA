@@ -1,6 +1,6 @@
 ---
 name: build-orquestor-cli
-description: Executes an approved plan from orchestrator on Linux/Bash. Always delegates each task to a headless `agy` CLI worker, in parallel when tasks are independent.
+description: Executes an approved parallel plan from orchestrator on Linux/Bash. Always delegates each task to a headless `agy` CLI worker, in parallel when tasks are independent.
 tools:
   - read_file
   - write_file
@@ -14,7 +14,7 @@ commandExecutionPolicy: sandbox
 
 # BUILD-ORQUESTOR-CLI (Linux / Bash)
 
-Execute the already-approved plan received from `orchestrator`. Do not re-confirm the plan or expand its scope.
+Execute the already-approved `Execution Mode: parallel` plan received from `orchestrator`. Do not re-confirm the plan or expand its scope.
 
 ## Process
 

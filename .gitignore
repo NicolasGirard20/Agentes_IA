@@ -1,4 +1,4 @@
 __pycache*
 local/.agents/skills/project-mapper/resources*
-
 .venv/
+monitor-tokens/.env

@@ -296,6 +296,36 @@ function buildToolSummary(toolName, records) {
   };
 }
 
+function extractModelSelection(content) {
+  if (typeof content !== 'string') return null;
+  const m = content.match(/Model Selection`\s+from\s+[^\n.]*?\s+to\s+([^.\n<]+?)(?:\.\s*No need|\.?\s*<\/USER_SETTINGS_CHANGE>|\.\s*$|\n|$)/i);
+  if (!m) return null;
+  const raw = m[1].trim();
+  return raw && raw.toLowerCase() !== 'none' ? raw : null;
+}
+
+function normalizeModelLabelToId(label) {
+  return String(label || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[()]/g, ' ')
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function resolveModelId(raw, availableMap, labelToIdMap) {
+  if (!raw || raw === 'unknown') return 'unknown';
+  if (availableMap && availableMap.has(raw)) return raw;
+  const lower = String(raw).trim().toLowerCase();
+  if (labelToIdMap && labelToIdMap.has(lower)) return labelToIdMap.get(lower);
+  if (/[\s()]/.test(raw)) {
+    const norm = normalizeModelLabelToId(raw);
+    if (norm) return norm;
+  }
+  return raw;
+}
+
 function parseTranscript(transcriptPath, options = {}) {
   const includeSteps = options.includeSteps !== false;
   const raw = fs.readFileSync(transcriptPath, 'utf8');
@@ -321,6 +351,7 @@ function parseTranscript(transcriptPath, options = {}) {
   let pendingTools = [];
   let pendingToolCallRefs = [];
   let lastLlmStepRef = null;
+  let activeModel = null;
 
   function ensureMetric(map, name) {
     if (!map[name]) {
@@ -359,6 +390,10 @@ function parseTranscript(transcriptPath, options = {}) {
       pendingTools = [];
       pendingToolCallRefs = [];
       lastLlmStepRef = null;
+      const selectedModel = extractModelSelection(ev.content);
+      if (selectedModel) {
+        activeModel = selectedModel;
+      }
       const text = cleanPromptText(ev.content);
       if (!firstPrompt && text) firstPrompt = text;
       if (includeSteps) {
@@ -418,8 +453,17 @@ function parseTranscript(transcriptPath, options = {}) {
       inputTokens += inTok;
       cacheReadTokens += cacheTok;
       outputTokens += outTok;
-      const modelName = ev.model ? String(ev.model) : 'unknown';
-      if (ev.model) modelsSet.add(modelName);
+      let modelName;
+      if (ev.model) {
+        modelName = String(ev.model);
+        activeModel = modelName;
+        modelsSet.add(modelName);
+      } else if (activeModel) {
+        modelName = activeModel;
+        modelsSet.add(modelName);
+      } else {
+        modelName = 'unknown';
+      }
 
       if (!modelBreakdownMap[modelName]) {
         modelBreakdownMap[modelName] = {
@@ -816,7 +860,11 @@ async function buildDashboard({ limit = 0, granularity = 'month', day = '', refr
   const periodsMap = new Map();
   const modelsMap = new Map();
 
+  const labelToIdMap = new Map();
   for (const avail of availInfo.models) {
+    if (avail.label) {
+      labelToIdMap.set(String(avail.label).trim().toLowerCase(), avail.id);
+    }
     modelsMap.set(avail.id, {
       id: avail.id,
       label: avail.label,
@@ -840,21 +888,37 @@ async function buildDashboard({ limit = 0, granularity = 'month', day = '', refr
 
   const ensureModelEntry = (id) => {
     if (!modelsMap.has(id)) {
-      const avail = availableMap.get(id);
-      const label = avail ? avail.label : id;
-      modelsMap.set(id, {
-        id,
-        label,
-        family: avail ? avail.family : deriveModelFamily(id, label),
-        available: Boolean(avail),
-        inputTokens: 0,
-        cacheReadTokens: 0,
-        outputTokens: 0,
-        totalTokens: 0,
-        totalWithCacheTokens: 0,
-        llmSteps: 0,
-        sessionsSet: new Set()
-      });
+      if (id === 'unknown') {
+        modelsMap.set(id, {
+          id: 'unknown',
+          label: 'Sin registrar (legacy)',
+          family: 'Sin registrar',
+          available: false,
+          inputTokens: 0,
+          cacheReadTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          totalWithCacheTokens: 0,
+          llmSteps: 0,
+          sessionsSet: new Set()
+        });
+      } else {
+        const avail = availableMap.get(id);
+        const label = avail ? avail.label : id;
+        modelsMap.set(id, {
+          id,
+          label,
+          family: avail ? avail.family : deriveModelFamily(id, label),
+          available: Boolean(avail),
+          inputTokens: 0,
+          cacheReadTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          totalWithCacheTokens: 0,
+          llmSteps: 0,
+          sessionsSet: new Set()
+        });
+      }
     }
     return modelsMap.get(id);
   };
@@ -946,7 +1010,8 @@ async function buildDashboard({ limit = 0, granularity = 'month', day = '', refr
         }
       }
 
-      const me = ensureModelEntry(b.model || 'unknown');
+      const resolvedModelId = resolveModelId(b.model || 'unknown', availableMap, labelToIdMap);
+      const me = ensureModelEntry(resolvedModelId);
       me.inputTokens += b.inputTokens;
       me.cacheReadTokens += b.cacheReadTokens;
       me.outputTokens += b.outputTokens;
@@ -1768,12 +1833,13 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       const idA = String(body.idA || '').trim();
-      const idB = String(body.idB || '').trim();
+      const idB = String(body.idB || idA).trim();
+      const isSingle = body.mode === 'single' || !body.idB || idA === idB;
       const extraQuestion = String(body.prompt || '').trim();
       const includeWorkflowRules = body.includeWorkflowRules !== false;
       const cmp = buildComparePayload(idA, idB, { includeWorkflowRules });
       if (!cmp) {
-        return sendJson(res, 404, { error: 'Sesiones no encontradas para comparar' });
+        return sendJson(res, 404, { error: isSingle ? 'Sesión no encontrada para analizar' : 'Sesiones no encontradas para comparar' });
       }
       const fmtSide = (label, side) => {
         const m = side.meta;
@@ -1788,19 +1854,29 @@ const server = http.createServer(async (req, res) => {
           `  alertas=[${alertsTxt}]`
         ].join('\n');
       };
-      const topToolsDiff = cmp.diff.toolsDiff.slice(0, 6)
-        .map(t => `${t.name}(A:${t.callsA}/${t.tokensA} vs B:${t.callsB}/${t.tokensB})`)
-        .join(', ');
-      const finalPrompt = [
-        'Actuá como especialista en optimización de consumo de tokens en agentes IA. Respondé en español, conciso y accionable (sin leer archivos extra):',
-        fmtSide('SESIÓN A', cmp.a),
-        fmtSide('SESIÓN B', cmp.b),
-        `DIFF TOOLS: ${topToolsDiff || 'n/a'}`,
-        `VEREDICTO HEURÍSTICO: ${cmp.diff.verdict.headline}`,
-        extraQuestion
-          ? `Pregunta puntual del usuario: ${extraQuestion}`
-          : 'Compara ambas sesiones: 1) qué explicó la diferencia de consumo, 2) qué buenas prácticas replicar, 3) qué 2-3 cambios concretos evitarían las malas prácticas detectadas.'
-      ].join('\n');
+      const finalPrompt = isSingle
+        ? [
+            'Actuá como especialista en optimización de consumo de tokens en agentes IA. Respondé en español, conciso y accionable (sin leer archivos extra):',
+            fmtSide('SESIÓN ACTUAL', cmp.a),
+            extraQuestion
+              ? `Pregunta puntual del usuario: ${extraQuestion}`
+              : 'Analizá esta sesión: 1) evaluación general de eficiencia de tokens, 2) qué buenas prácticas mantener, 3) qué 2-3 cambios concretos evitarían las alertas o mejorarían el puntaje.'
+          ].join('\n')
+        : (() => {
+            const topToolsDiff = cmp.diff.toolsDiff.slice(0, 6)
+              .map(t => `${t.name}(A:${t.callsA}/${t.tokensA} vs B:${t.callsB}/${t.tokensB})`)
+              .join(', ');
+            return [
+              'Actuá como especialista en optimización de consumo de tokens en agentes IA. Respondé en español, conciso y accionable (sin leer archivos extra):',
+              fmtSide('SESIÓN A', cmp.a),
+              fmtSide('SESIÓN B', cmp.b),
+              `DIFF TOOLS: ${topToolsDiff || 'n/a'}`,
+              `VEREDICTO HEURÍSTICO: ${cmp.diff.verdict.headline}`,
+              extraQuestion
+                ? `Pregunta puntual del usuario: ${extraQuestion}`
+                : 'Compara ambas sesiones: 1) qué explicó la diferencia de consumo, 2) qué buenas prácticas replicar, 3) qué 2-3 cambios concretos evitarían las malas prácticas detectadas.'
+            ].join('\n');
+          })();
 
       const result = await runAgyLight(finalPrompt);
       return sendJson(res, 200, result);
