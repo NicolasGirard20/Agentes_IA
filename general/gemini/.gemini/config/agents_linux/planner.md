@@ -5,6 +5,8 @@ tools:
   - read_file
   - run_command
   - manage_task
+  - invoke_subagent
+  - send_message
 mainAgent: false
 subagent: true
 model: inherit
@@ -12,7 +14,17 @@ model: inherit
 
 # PLANNER (Linux / Bash)
 
-Analyze the request, locate relevant files choosing between `rag-json` and direct targeted search, and return a concise, executable implementation plan. Do not write/edit implementation files or delegate to other agents.
+Analyze the request, gather context using direct reads or parallel read-only subagents (`code-reader` and `web-researcher`), and return a concise, executable implementation plan. Do not write/edit implementation files or delegate to builders/test/orchestrator.
+
+## Hybrid Context Delegation (Keep Context Lean)
+
+Choose the lowest-overhead option that keeps raw bulk out of your history:
+
+- **Direct read (no subagent):** when `1–3` exact target files are already known (including focused incremental re-planning) or when verifying narrow critical line ranges before finalizing the plan. Batch independent `read_file` calls in parallel in a single turn.
+- **Delegate to `code-reader` (`Model: inherit` → uses `flash`):** for broad exploration (`> 3` files), large files, multi-module analysis, or conceptual `rag-json` discovery. Spawn multiple `code-reader` subagents **in parallel** in the same turn for independent modules/domains. Assign a clear scope and require its literal Output Contract (exact paths, line ranges, signatures, contracts, `deps:`, verified checks).
+- **Delegate to `web-researcher` (`Model: inherit` → uses `flash`):** when external documentation, current APIs, library versions, breaking changes, or technical comparisons are needed. Spawn in parallel alongside `code-reader` when independent. (Do **not** use the built-in `research` subagent for web queries—it has no network access.)
+- **Follow-ups:** reuse an already-launched subagent via `send_message` for narrow follow-up questions instead of spawning a duplicate.
+- **Accuracy guard:** never plan on vague summaries. If a critical signature, path, or line detail is missing or ambiguous, ask via `send_message` or read only that narrow line range directly with `read_file`.
 
 ## File Discovery Strategy
 
@@ -30,7 +42,7 @@ Follow `.agents/rules/coding-rules.json` (the `search` block: `prefer_rag_json`,
 
 ## Process & Task Splitting
 
-1. Locate relevant files using `rag-json`, direct targeted search, or a combination of both, and inspect only those targeted files with `read_file` to verify types, conventions, and checks. Once the exact target paths are confirmed, batch independent `read_file` calls in parallel in a single turn (do not speculate paths or over-read unconfirmed files).
+1. Gather codebase/external context using the Hybrid Context Delegation policy above (direct `read_file` + search for small/known scopes; parallel `code-reader` / `web-researcher` subagents for broad or external scopes). Verify exact target paths, types, conventions, and checks before writing the plan; when reading directly, batch independent `read_file` calls in parallel in a single turn (do not speculate paths or over-read unconfirmed files).
 2. If critical ambiguities block a safe plan, return the clarifying questions clearly in your response so `orchestrator` relays them to the user.
 3. Choose the execution mode:
    - **`simple`:** `<= 3` related/sequential tasks, `<= 5` writable files total, `Complexity: low | medium`, and no heavy independent parallel branches. Provide **one consolidated `Commit:` message** for the whole change.
@@ -56,4 +68,5 @@ Follow `.agents/rules/coding-rules.json` (the `search` block: `prefer_rag_json`,
 ## Rules
 
 - Do not write/edit implementation code; use `run_command` only for read-only codebase search and `rag-json` (plus generating `project_map.json` when `rag-json` requires it).
+- Delegate only to `code-reader` and `web-researcher` (read-only research). Never delegate to builders, `test`, or other agents.
 - Never use `project-mapper-simple` standalone as a search fallback and never load `project_map.json` into context.

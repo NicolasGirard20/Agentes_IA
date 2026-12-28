@@ -772,16 +772,17 @@
     gap: 8px;
   }
 
-  /* CHART X-AXIS RANGE CONTROLS */
+  /* DASHBOARD GLOBAL PERIOD FILTER BAR */
   .axis-range-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px 12px;
-    margin-bottom: 10px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--bd-soft);
+    gap: 10px 14px;
+    padding: 10px 14px;
+    background: var(--surface-1);
+    border: 1px solid var(--bd);
+    border-radius: var(--r-md);
     font-size: 11.5px;
     color: var(--tx-3);
   }
@@ -789,7 +790,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 8px;
+    gap: 6px 9px;
   }
   .axis-range-label {
     font-weight: 600;
@@ -827,6 +828,190 @@
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--tx-3);
+  }
+
+  /* AGENTIC SUBAGENT FLOW PANEL & GANTT */
+  .parent-crumb {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    background: rgba(96, 165, 250, 0.08);
+    border: 1px solid rgba(96, 165, 250, 0.28);
+    border-radius: var(--r-md);
+    font-size: 12px;
+    color: var(--tx-2);
+  }
+  .parent-crumb.visible { display: flex; }
+  .parent-crumb button {
+    font-size: 11.5px;
+    padding: 3px 9px;
+  }
+
+  details.agent-flow-card {
+    background: var(--surface-1);
+    border: 1px solid var(--bd);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+  details.agent-flow-card > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 14px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    user-select: none;
+  }
+  details.agent-flow-card > summary::-webkit-details-marker { display: none; }
+  details.agent-flow-card[open] > summary {
+    border-bottom: 1px solid var(--bd-soft);
+  }
+  .agent-flow-body {
+    padding: 14px 18px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .agent-split-bar {
+    height: 10px;
+    border-radius: 999px;
+    background: var(--surface-0);
+    border: 1px solid var(--bd-soft);
+    overflow: hidden;
+    display: flex;
+  }
+  .agent-split-own { background: var(--blue); height: 100%; }
+  .agent-split-del { background: var(--violet); height: 100%; }
+  .agent-split-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--tx-2);
+    font-family: var(--font-mono);
+  }
+  .agent-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .agent-node {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.4fr) auto minmax(170px, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 9px 12px;
+    padding-left: calc(12px + var(--depth, 0) * 20px);
+    background: rgba(7, 10, 17, 0.65);
+    border: 1px solid var(--bd-soft);
+    border-radius: var(--r-md);
+    font-size: 12px;
+    position: relative;
+  }
+  .agent-node.is-cli { border-left: 3px solid var(--amber); }
+  .agent-node.is-subagent { border-left: 3px solid var(--blue); }
+  .agent-node.is-workflow { border-left: 3px solid var(--violet); }
+  .agent-node-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .agent-node-role {
+    font-weight: 700;
+    color: var(--tx);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 240px;
+  }
+  .agent-node-sub {
+    font-size: 10.5px;
+    color: var(--tx-3);
+    font-family: var(--font-mono);
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .agent-node-toks {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--tx-2);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .agent-node-toks strong { color: var(--tx); }
+  .gantt-wrap {
+    background: rgba(7, 10, 17, 0.78);
+    border: 1px solid var(--bd-soft);
+    border-radius: var(--r-md);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .gantt-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--tx-3);
+    font-family: var(--font-mono);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--bd-soft);
+  }
+  .gantt-row {
+    display: grid;
+    grid-template-columns: 185px minmax(0, 1fr) 58px;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+  }
+  .gantt-label {
+    color: var(--tx-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-left: calc(var(--depth, 0) * 10px);
+  }
+  .gantt-track {
+    position: relative;
+    height: 16px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.04);
+    overflow: hidden;
+  }
+  .gantt-bar {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    min-width: 4px;
+    border-radius: 4px;
+    background: var(--blue);
+    opacity: 0.9;
+    cursor: default;
+  }
+  .gantt-bar.parent { background: rgba(148, 163, 184, 0.55); }
+  .gantt-bar.cli { background: var(--amber); }
+  .gantt-bar.workflow { background: var(--violet); }
+  .gantt-bar.parallel { box-shadow: 0 0 0 1px rgba(255,255,255,0.45) inset; }
+  .gantt-dur {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--tx-3);
+    text-align: right;
+  }
+  @media (max-width: 900px) {
+    .agent-node { grid-template-columns: 1fr; }
+    .agent-node-toks { text-align: left; }
+    .gantt-row { grid-template-columns: 120px minmax(0, 1fr) 48px; }
   }
 
   /* STARTUP & SESSION LOADING OVERLAYS */
@@ -2054,19 +2239,19 @@
           </span>
         </button>
 
-        <button type="button" role="tab" class="nav-item" data-view="global" aria-selected="false" title="Tools y Global">
-          <svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-          <span class="nav-text">
-            <span>Tools &amp; Global</span>
-            <span class="nav-sub">Tools y Ranking</span>
-          </span>
-        </button>
-
         <button type="button" role="tab" class="nav-item" data-view="compare" aria-selected="false" title="Diagnóstico de sesión y comparación opcional">
           <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><path d="M2 20h20"/></svg>
           <span class="nav-text">
             <span>Diagnóstico</span>
             <span class="nav-sub">Buenas Prácticas y Análisis</span>
+          </span>
+        </button>
+
+        <button type="button" role="tab" class="nav-item" data-view="global" aria-selected="false" title="Tools y Global">
+          <svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          <span class="nav-text">
+            <span>Tools &amp; Global</span>
+            <span class="nav-sub">Tools y Ranking</span>
           </span>
         </button>
       </nav>
@@ -2146,6 +2331,10 @@
                   <button type="button" data-sess-limit="all">Todas</button>
                 </div>
               </div>
+              <label class="toggle-chip" style="margin-top:6px;width:fit-content;">
+                <input id="chkHideSubagents" type="checkbox">
+                <span>Ocultar subagentes</span>
+              </label>
             </div>
 
             <div class="pop-body" id="sessList"></div>
@@ -2183,6 +2372,24 @@
           </div>
         </div>
 
+        <!-- FILTRO GENERAL DE PERÍODO -->
+        <div class="axis-range-bar" role="region" aria-label="Filtro general de período">
+          <div class="axis-range-controls">
+            <span class="axis-range-label">Período:</span>
+            <div class="seg" role="group" aria-label="Agrupación temporal">
+              <button type="button" data-gran="month">Por Mes</button>
+              <button type="button" data-gran="week">Por Semana</button>
+              <button type="button" class="active" data-gran="day">Por Día</button>
+            </div>
+            <label for="periodXStart">Desde</label>
+            <select id="periodXStart" aria-label="Inicio del período" title="Filtrar todo el dashboard desde este período"></select>
+            <label for="periodXEnd">Hasta</label>
+            <select id="periodXEnd" aria-label="Fin del período" title="Filtrar todo el dashboard hasta este período"></select>
+            <button id="btnResetPeriodX" type="button" class="subtle axis-reset" title="Restablecer al rango completo disponible">Restablecer</button>
+          </div>
+          <span id="periodXHint" class="axis-hint">-</span>
+        </div>
+
         <!-- KPIs -->
         <div class="kpi-grid">
           <div class="kpi-card" style="--accent:var(--blue)">
@@ -2217,7 +2424,7 @@
           </div>
         </div>
 
-        <!-- GRÁFICA PRINCIPAL: CONSUMO POR MES / SEMANA -->
+        <!-- GRÁFICA PRINCIPAL: CONSUMO POR MES / SEMANA / DÍA -->
         <div class="card">
           <div class="card-head">
             <div class="card-title-wrap">
@@ -2225,11 +2432,6 @@
               <span class="card-sub">Evolución temporal real agregada paso a paso desde <code>transcript.jsonl</code></span>
             </div>
             <div class="toolbar-group">
-              <div class="seg" role="group" aria-label="Agrupación temporal">
-                <button type="button" data-gran="month">Por Mes</button>
-                <button type="button" data-gran="week">Por Semana</button>
-                <button type="button" class="active" data-gran="day">Por Día</button>
-              </div>
               <div class="seg" role="group" aria-label="Visualización del gráfico">
                 <button type="button" class="active" data-pmetric="stacked">Desglosado</button>
                 <button type="button" data-pmetric="inout">In + Out</button>
@@ -2240,17 +2442,6 @@
           </div>
 
           <div class="chart-stage">
-            <div class="axis-range-bar">
-              <div class="axis-range-controls">
-                <span class="axis-range-label">Eje X:</span>
-                <label for="periodXStart">Desde</label>
-                <select id="periodXStart" aria-label="Inicio del eje X" title="Acortar o agrandar desde qué período comienza el eje X"></select>
-                <label for="periodXEnd">Hasta</label>
-                <select id="periodXEnd" aria-label="Fin del eje X" title="Acortar o agrandar hasta qué período llega el eje X"></select>
-                <button id="btnResetPeriodX" type="button" class="subtle axis-reset" title="Restablecer al rango completo disponible">Restablecer</button>
-              </div>
-              <span id="periodXHint" class="axis-hint">-</span>
-            </div>
             <svg id="periodChart" viewBox="0 0 880 270" preserveAspectRatio="xMidYMid meet"></svg>
             <div class="chart-meta">
               <div class="legend" id="periodLegend"></div>
@@ -2259,34 +2450,19 @@
           </div>
         </div>
 
-        <!-- FILA INTERMEDIA: SESIONES POR PERÍODO + DISTRIBUCIÓN GLOBAL -->
-        <div class="bento-2">
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title-wrap">
-                <h2 class="card-title">Actividad por Período</h2>
-                <span class="card-sub">Cantidad de sesiones activas y pasos LLM</span>
-              </div>
-              <span id="activityBadge" class="pill-tag green">Mensual</span>
+        <!-- DISTRIBUCIÓN DE TOKENS -->
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <h2 class="card-title">Distribución de Tokens</h2>
+              <span class="card-sub">Proporción Input, Cache Read y Output</span>
             </div>
-            <div class="chart-stage">
-              <svg id="activityChart" viewBox="0 0 520 195" preserveAspectRatio="xMidYMid meet"></svg>
-            </div>
+            <span id="donutBadge" class="pill-tag violet">Rango completo</span>
           </div>
-
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title-wrap">
-                <h2 class="card-title">Distribución de Tokens</h2>
-                <span class="card-sub">Proporción Input, Cache Read y Output</span>
-              </div>
-              <span class="pill-tag violet">Global</span>
-            </div>
-            <div class="chart-stage" style="flex:1;display:flex;align-items:center;">
-              <div class="donut-layout" style="width:100%;">
-                <svg id="donutSvg" class="donut-svg" viewBox="0 0 180 180"></svg>
-                <div class="donut-stats" id="donutStats"></div>
-              </div>
+          <div class="chart-stage" style="display:flex;align-items:center;">
+            <div class="donut-layout" style="width:100%;max-width:760px;margin:0 auto;">
+              <svg id="donutSvg" class="donut-svg" viewBox="0 0 180 180"></svg>
+              <div class="donut-stats" id="donutStats"></div>
             </div>
           </div>
         </div>
@@ -2345,6 +2521,11 @@
            VISTA 2 (BLOQUE 2): DETALLE DE SESIÓN
            ===================================================== -->
       <section class="view" id="view-detail" role="tabpanel">
+        <div id="parentCrumb" class="parent-crumb">
+          <button id="btnBackToParent" type="button" class="subtle">← Volver a sesión padre</button>
+          <span id="parentCrumbText">Esta sesión fue invocada como subagente.</span>
+        </div>
+
         <div class="session-banner">
           <div class="session-banner-main">
             <div class="session-banner-meta">
@@ -2364,7 +2545,7 @@
           <div class="kpi-card" style="--accent:var(--blue)">
             <div class="kpi-top"><span>Input Tokens</span></div>
             <div id="kIn" class="kpi-val">-</div>
-            <div class="kpi-foot">Contexto + historial</div>
+            <div id="kInSub" class="kpi-foot">Contexto + historial</div>
           </div>
           <div class="kpi-card" style="--accent:var(--teal)">
             <div class="kpi-top"><span>Cache Read</span></div>
@@ -2374,7 +2555,7 @@
           <div class="kpi-card" style="--accent:var(--green)">
             <div class="kpi-top"><span>Output Tokens</span></div>
             <div id="kOut" class="kpi-val" style="color:var(--green)">-</div>
-            <div class="kpi-foot">Generado por modelo</div>
+            <div id="kOutSub" class="kpi-foot">Generado por modelo</div>
           </div>
           <div class="kpi-card" style="--accent:var(--blue)">
             <div class="kpi-top"><span>Total In + Out</span></div>
@@ -2384,9 +2565,49 @@
           <div class="kpi-card" style="--accent:var(--violet)">
             <div class="kpi-top"><span>Total c/ Caché</span></div>
             <div id="kTotCache" class="kpi-val" style="color:var(--violet)">-</div>
-            <div class="kpi-foot">In + Cache + Out</div>
+            <div id="kTotCacheSub" class="kpi-foot">In + Cache + Out</div>
           </div>
         </div>
+
+        <details id="agentFlowCard" class="agent-flow-card" style="display:none;" open>
+          <summary>
+            <div class="card-title-wrap">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h2 class="card-title">Flujo Agéntico / Subagentes</h2>
+                <span id="agentFlowCountBadge" class="pill-tag blue">0</span>
+                <span id="agentFlowCliBadge" class="pill-tag amber" style="display:none;">0 CLI</span>
+                <span id="agentFlowDepthBadge" class="pill-tag">Nivel 1</span>
+              </div>
+              <span class="card-sub">Árbol de delegación multi-nivel, tokens propios vs delegados y paralelismo</span>
+            </div>
+            <div class="toolbar-group">
+              <span id="agentFlowTotalPill" class="pill-tag violet">-</span>
+              <span class="pill-tag">Ver / Ocultar</span>
+            </div>
+          </summary>
+          <div class="agent-flow-body">
+            <div>
+              <div class="agent-split-meta" style="margin-bottom:6px;">
+                <span id="agentSplitOwnLbl">Padre: -</span>
+                <span id="agentSplitDelLbl">Delegado: -</span>
+              </div>
+              <div class="agent-split-bar">
+                <div id="agentSplitOwnBar" class="agent-split-own" style="width:100%;"></div>
+                <div id="agentSplitDelBar" class="agent-split-del" style="width:0%;"></div>
+              </div>
+            </div>
+
+            <div id="agentTreeBody" class="agent-tree"></div>
+
+            <div class="gantt-wrap">
+              <div class="gantt-head">
+                <span>Línea de tiempo / Paralelismo (desde t=0)</span>
+                <span id="agentGanttSpan">-</span>
+              </div>
+              <div id="agentGanttBody" style="display:flex;flex-direction:column;gap:6px;"></div>
+            </div>
+          </div>
+        </details>
 
         <div class="card">
           <div class="card-head">
@@ -2874,6 +3095,7 @@
     timer: null,
     lastDashMs: 0,
     filter: '',
+    hideSubagents: false,
     sort: {
       skills: { key: 'allocatedTokens', dir: 'desc' },
       steps: { key: 'stepIndex', dir: 'asc' },
@@ -3076,6 +3298,9 @@
         granularity: state.dashGran,
         limit: state.dashLimit
       });
+      if (state.periodXStart) qs.set('from', state.periodXStart);
+      if (state.periodXEnd) qs.set('to', state.periodXEnd);
+      if (state.periodXShowAll) qs.set('showAll', '1');
       if (refreshModels) qs.set('refreshModels', '1');
       const res = await fetch(`/api/dashboard?${qs.toString()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -3110,6 +3335,7 @@
     const q = state.filter.trim().toLowerCase();
     $('btnClearFilter').classList.toggle('visible', q.length > 0);
     const list = state.sessions.filter(s => {
+      if (state.hideSubagents && s.isSubagent) return false;
       if (!q) return true;
       const sks = (s.skills || []).map(x => x.name).join(',');
       return s.firstPrompt.toLowerCase().includes(q)
@@ -3138,7 +3364,11 @@
       const withCache = s.totalWithCacheTokens ?? (s.inputTokens + s.cacheReadTokens + s.outputTokens);
       btn.innerHTML = `
         <div class="sess-card-top">
-          <span class="pill-tag blue" style="font-size:10px;padding:1px 6px;">${esc(model)}</span>
+          <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+            <span class="pill-tag blue" style="font-size:10px;padding:1px 6px;">${esc(model)}</span>
+            ${s.isSubagent ? '<span class="pill-tag violet" style="font-size:9.5px;padding:1px 5px;">SUBAGENTE</span>' : ''}
+            ${s.subagentCount > 0 ? `<span class="pill-tag amber" style="font-size:9.5px;padding:1px 5px;">${s.subagentCount} sub</span>` : ''}
+          </div>
           <span>hace ${relTime(s.updatedAt)}</span>
         </div>
         <div class="sess-card-prompt" title="${esc(s.firstPrompt)}">${esc(s.firstPrompt)}</div>
@@ -3212,30 +3442,32 @@
       syncEl.className = 'pill-tag';
     }
 
+    syncPeriodXControls(d.availablePeriods || d.periods || [], d.from, d.to);
     renderPeriodChart(d.periods || []);
-    renderActivityChart(d.periods || []);
     renderDonut(t);
     renderModelsSection(allModels);
     updateSortHeaders();
   }
 
-  function syncPeriodXControls(periods) {
+  function syncPeriodXControls(availablePeriods, activeFrom, activeTo) {
     const startSel = $('periodXStart');
     const endSel = $('periodXEnd');
     const resetBtn = $('btnResetPeriodX');
     const hintEl = $('periodXHint');
+    const donutBadge = $('donutBadge');
 
-    if (!periods || periods.length === 0) {
+    if (!availablePeriods || availablePeriods.length === 0) {
       if (startSel) { startSel.innerHTML = ''; startSel.disabled = true; }
       if (endSel) { endSel.innerHTML = ''; endSel.disabled = true; }
       if (resetBtn) resetBtn.classList.remove('visible');
       if (hintEl) hintEl.textContent = 'Sin períodos';
-      return [];
+      if (donutBadge) donutBadge.textContent = 'Sin datos';
+      return;
     }
 
-    const keysSig = periods.map(p => p.key).join('|');
+    const keysSig = availablePeriods.map(p => p.key).join('|');
     if (startSel && startSel.dataset.keys !== keysSig) {
-      const opts = periods.map(p => {
+      const opts = availablePeriods.map(p => {
         const txt = p.range ? `${p.label} (${p.range})` : p.label;
         return `<option value="${esc(p.key)}">${esc(txt)}</option>`;
       }).join('');
@@ -3247,55 +3479,36 @@
       }
     }
 
-    let startIdx = periods.findIndex(p => p.key === state.periodXStart);
-    let endIdx = periods.findIndex(p => p.key === state.periodXEnd);
-
-    if (state.dashGran === 'day' && !state.periodXShowAll && (startIdx < 0 || endIdx < 0)) {
-      const now = new Date();
-      const yyyy = now.getFullYear();
-      const mm = String(now.getMonth() + 1).padStart(2, '0');
-      const dd = String(now.getDate()).padStart(2, '0');
-      const monthStart = `${yyyy}-${mm}-01`;
-      const todayStr = `${yyyy}-${mm}-${dd}`;
-      const defStart = periods.findIndex(p => p.key >= monthStart && p.key <= todayStr);
-      let defEnd = -1;
-      for (let i = periods.length - 1; i >= 0; i--) {
-        if (periods[i].key >= monthStart && periods[i].key <= todayStr) {
-          defEnd = i;
-          break;
-        }
-      }
-      if (defStart >= 0 && defEnd >= defStart) {
-        if (startIdx < 0) startIdx = defStart;
-        if (endIdx < 0) endIdx = defEnd;
-      }
-    }
-
+    let startIdx = activeFrom ? availablePeriods.findIndex(p => p.key === activeFrom) : -1;
+    let endIdx = activeTo ? availablePeriods.findIndex(p => p.key === activeTo) : -1;
     if (startIdx < 0) startIdx = 0;
-    if (endIdx < 0) endIdx = periods.length - 1;
+    if (endIdx < 0) endIdx = availablePeriods.length - 1;
     if (startIdx > endIdx) endIdx = startIdx;
 
-    state.periodXStart = periods[startIdx].key;
-    state.periodXEnd = periods[endIdx].key;
+    state.periodXStart = availablePeriods[startIdx].key;
+    state.periodXEnd = availablePeriods[endIdx].key;
 
     if (startSel) {
       startSel.value = state.periodXStart;
-      startSel.disabled = periods.length <= 1;
+      startSel.disabled = availablePeriods.length <= 1;
     }
     if (endSel) {
       endSel.value = state.periodXEnd;
-      endSel.disabled = periods.length <= 1;
+      endSel.disabled = availablePeriods.length <= 1;
     }
 
-    const isNarrowed = startIdx > 0 || endIdx < periods.length - 1;
+    const isNarrowed = startIdx > 0 || endIdx < availablePeriods.length - 1;
     if (resetBtn) resetBtn.classList.toggle('visible', isNarrowed);
 
     const visibleCount = endIdx - startIdx + 1;
     if (hintEl) {
-      hintEl.textContent = `Mostrando ${visibleCount} de ${periods.length} · Límites: ${periods[0].label} — ${periods[periods.length - 1].label}`;
+      hintEl.textContent = `Mostrando ${visibleCount} de ${availablePeriods.length} · Límites: ${availablePeriods[0].label} — ${availablePeriods[availablePeriods.length - 1].label}`;
     }
-
-    return periods.slice(startIdx, endIdx + 1);
+    if (donutBadge) {
+      donutBadge.textContent = isNarrowed
+        ? `${availablePeriods[startIdx].label} — ${availablePeriods[endIdx].label}`
+        : 'Rango completo';
+    }
   }
 
   function renderPeriodChart(periods) {
@@ -3306,14 +3519,12 @@
     const isWeek = state.dashGran === 'week';
     const isDay = state.dashGran === 'day';
 
-    const visible = syncPeriodXControls(periods);
-    if (!visible || visible.length === 0) {
+    if (!periods || periods.length === 0) {
       svg.innerHTML = '<text x="440" y="135" text-anchor="middle" fill="#64748b" font-size="13">Sin datos registrados en este alcance</text>';
       legend.innerHTML = '';
       stats.innerHTML = '';
       return;
     }
-    periods = visible;
 
     const W = 880, H = 270, padL = 62, padR = 20, padT = 22, padB = 44;
     const plotW = W - padL - padR;
@@ -3448,52 +3659,6 @@
       <span>· Prom: ${fmtCompact(avg)}</span>
       ${deltaHtml}
     `;
-  }
-
-  function renderActivityChart(periods) {
-    const svg = $('activityChart');
-    const isWeek = state.dashGran === 'week';
-    const isDay = state.dashGran === 'day';
-    $('activityBadge').textContent = isDay ? 'Diario' : isWeek ? 'Semanal' : 'Mensual';
-
-    if (!periods || periods.length === 0) {
-      svg.innerHTML = '<text x="260" y="98" text-anchor="middle" fill="#64748b" font-size="12">Sin datos</text>';
-      return;
-    }
-
-    const W = 520, H = 195, padL = 38, padR = 14, padT = 16, padB = 30;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
-    const maxS = Math.max(1, ...periods.map(p => p.sessions || 0));
-    const stepX = plotW / periods.length;
-    const barW = Math.max(7, Math.min(34, Math.floor(stepX * 0.6)));
-    const stride = Math.max(1, Math.ceil(periods.length / 8));
-
-    let html = `
-      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(255,255,255,0.055)" stroke-dasharray="4 4"/>
-      <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="rgba(255,255,255,0.12)"/>
-      <text x="${padL - 8}" y="${padT + 4}" text-anchor="end" fill="#64748b" font-size="9.5" font-family="ui-monospace,monospace">${maxS}</text>
-      <text x="${padL - 8}" y="${H - padB + 4}" text-anchor="end" fill="#64748b" font-size="9.5" font-family="ui-monospace,monospace">0</text>
-    `;
-
-    periods.forEach((p, idx) => {
-      const x = padL + idx * stepX + (stepX - barW) / 2;
-      const h = ((p.sessions || 0) / maxS) * plotH;
-      const y = H - padB - h;
-      const tip = esc(`
-        <div class="tt-title">${p.label}</div>
-        <div class="tt-line"><span>Sesiones</span><strong>${p.sessions}</strong></div>
-        <div class="tt-line"><span>Pasos LLM</span><span>${fmt(p.llmSteps)}</span></div>
-      `);
-      html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${Math.max(h, p.sessions > 0 ? 3 : 0).toFixed(1)}" rx="3.5" fill="#4ade80" opacity="0.88" data-tip="${tip}"/>`;
-      if (idx % stride === 0 || idx === periods.length - 1) {
-        const lbl = isDay ? p.label : isWeek ? p.label.replace(/\s·\s\d{4}$/, '') : p.label.replace(/\s\d{4}$/, '');
-        html += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#9aa7bf" font-size="9.5" font-family="ui-monospace,monospace">${esc(lbl)}</text>`;
-      }
-    });
-
-    svg.innerHTML = html;
-    wireTips(svg);
   }
 
   function renderDonut(totals) {
@@ -3657,6 +3822,157 @@
   /* =========================================================
      VIEW 2 & 3 RENDERING
      ========================================================= */
+  function fmtDur(ms) {
+    const v = Math.max(0, Number(ms) || 0);
+    if (v < 1000) return `${Math.round(v)}ms`;
+    const s = v / 1000;
+    if (s < 60) return `${s.toFixed(s < 10 ? 1 : 0)}s`;
+    const m = Math.floor(s / 60);
+    const rem = Math.round(s % 60);
+    return `${m}m${String(rem).padStart(2, '0')}s`;
+  }
+
+  function openSessionById(id) {
+    if (!id) return;
+    state.selectedId = id;
+    renderSessions();
+    renderRailSession();
+    fetchDetail(id, { showLoader: true });
+    setView('detail');
+  }
+
+  function renderAgentFlow(d) {
+    const card = $('agentFlowCard');
+    const tree = Array.isArray(d.agentTree) ? d.agentTree : [];
+    const totals = d.agentTotals || null;
+    const totalNodes = totals ? Number(totals.totalNodes || 0) : 0;
+
+    if (!totals || totalNodes === 0 || tree.length === 0) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = '';
+
+    const own = totals.own || { inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, totalTokens: 0, totalWithCacheTokens: 0 };
+    const del = totals.delegated || { inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, totalTokens: 0, totalWithCacheTokens: 0 };
+    const cons = totals.consolidated || own;
+    const consTot = Math.max(1, cons.totalTokens || 0);
+    const ownPct = Math.round(((own.totalTokens || 0) / consTot) * 100);
+    const delPct = Math.max(0, 100 - ownPct);
+
+    $('agentFlowCountBadge').textContent = `${totals.subagentCount || 0} subagentes`;
+    const cliBadge = $('agentFlowCliBadge');
+    if (totals.cliWorkerCount > 0) {
+      cliBadge.style.display = '';
+      cliBadge.textContent = `${totals.cliWorkerCount} CLI worker${totals.cliWorkerCount > 1 ? 's' : ''}`;
+    } else {
+      cliBadge.style.display = 'none';
+    }
+    $('agentFlowDepthBadge').textContent = `Prof. máx: ${totals.maxDepth || 1}`;
+    $('agentFlowTotalPill').textContent = `Consolidado: ${fmtCompact(cons.totalTokens)} In+Out`;
+
+    $('agentSplitOwnLbl').textContent = `Padre: ${fmt(own.totalTokens)} In+Out (${ownPct}%)`;
+    $('agentSplitDelLbl').textContent = `Delegado: ${fmt(del.totalTokens)} In+Out (${delPct}%)`;
+    $('agentSplitOwnBar').style.width = `${ownPct}%`;
+    $('agentSplitDelBar').style.width = `${delPct}%`;
+
+    const flat = [];
+    const walk = (nodes, depth) => {
+      for (const n of nodes) {
+        flat.push({ node: n, depth });
+        if (Array.isArray(n.children) && n.children.length > 0) {
+          walk(n.children, depth + 1);
+        }
+      }
+    };
+    walk(tree, 0);
+
+    const treeEl = $('agentTreeBody');
+    treeEl.innerHTML = flat.map(({ node: n, depth }) => {
+      const kindCls = n.kind === 'cli_worker' ? 'is-cli' : (n.kind === 'workflow' || n.kind === 'swarm') ? 'is-workflow' : 'is-subagent';
+      const statusCls = n.status === 'DONE' ? 'green' : n.status === 'ERROR' ? 'amber' : 'blue';
+      const pct = n.hasTranscript && cons.totalTokens > 0
+        ? `${((n.totalTokens / cons.totalTokens) * 100).toFixed(1)}%`
+        : '-';
+      const tokHtml = n.hasTranscript
+        ? `<strong>${fmtCompact(n.totalTokens)}</strong> In+Out (${pct})<div style="font-size:10px;color:var(--tx-3);">In ${fmtCompact(n.inputTokens)} · Ca ${fmtCompact(n.cacheReadTokens)} · Out ${fmtCompact(n.outputTokens)}</div>`
+        : `<span style="color:var(--tx-3);">Sin transcript vinculado</span>`;
+      const btnHtml = n.hasTranscript && n.conversationId
+        ? `<button type="button" class="subtle" data-open-subagent="${esc(n.conversationId)}" style="font-size:11px;padding:4px 9px;">Ver detalle →</button>`
+        : `<span style="font-family:var(--font-mono);font-size:10.5px;color:var(--tx-3);">${fmtDur(n.durationMs)}</span>`;
+      const kindLbl = n.kind === 'cli_worker' ? 'CLI' : n.kind === 'workflow' ? 'WORKFLOW' : n.kind === 'swarm' ? 'SWARM' : 'SUBAGENTE';
+      const kindTagCls = n.kind === 'cli_worker' ? 'amber' : n.kind === 'workflow' || n.kind === 'swarm' ? 'violet' : 'blue';
+      return `
+        <div class="agent-node ${kindCls}" style="--depth:${depth}">
+          <div style="min-width:0;">
+            <div class="agent-node-title">
+              <span class="pill-tag ${kindTagCls}" style="font-size:9.5px;padding:1px 5px;">${kindLbl}</span>
+              <span class="agent-node-role" title="${esc(n.role)}">${esc(n.role)}</span>
+              ${n.isParallel ? `<span class="pill-tag teal" style="font-size:9.5px;padding:1px 5px;">Paralelo · O${n.wave}</span>` : ''}
+              ${n.messageCount > 0 ? `<span class="pill-tag" style="font-size:9.5px;padding:1px 5px;">${n.messageCount} msg</span>` : ''}
+            </div>
+            <div class="agent-node-sub">
+              ${esc(n.typeName || '')}${n.model ? ` · ${esc(n.model)}` : ''}${n.conversationId ? ` · #${esc(n.conversationId.slice(0, 8))}` : ''} · paso ${n.stepIndex} · ${fmtDur(n.durationMs)}
+            </div>
+          </div>
+          <div><span class="pill-tag ${statusCls}" style="font-size:10px;padding:1px 6px;">${esc(n.status)}</span></div>
+          <div class="agent-node-toks">${tokHtml}</div>
+          <div style="display:flex;justify-content:flex-end;">${btnHtml}</div>
+        </div>
+      `;
+    }).join('');
+
+    treeEl.querySelectorAll('[data-open-subagent]').forEach(btn => {
+      btn.addEventListener('click', () => openSessionById(btn.dataset.openSubagent));
+    });
+
+    // Mini Gantt
+    const spanMs = Math.max(1000, totals.timelineSpanMs || d.durationMs || 1000);
+    $('agentGanttSpan').textContent = `Total: ${fmtDur(spanMs)}`;
+    const parentDur = Math.max(0, d.durationMs || spanMs);
+    const ganttRows = [
+      {
+        label: `Padre #${d.id.slice(0, 7)}`,
+        depth: 0,
+        start: 0,
+        end: parentDur,
+        dur: parentDur,
+        cls: 'parent',
+        tip: esc(`<div class="tt-title">Sesión padre #${d.id.slice(0, 8)}</div><div class="tt-line"><span>Duración</span><strong>${fmtDur(parentDur)}</strong></div><div class="tt-line"><span>In+Out propio</span><span>${fmt(own.totalTokens)}</span></div>`)
+      },
+      ...flat.map(({ node: n, depth }) => {
+        const cls = [
+          n.kind === 'cli_worker' ? 'cli' : (n.kind === 'workflow' || n.kind === 'swarm') ? 'workflow' : '',
+          n.isParallel ? 'parallel' : ''
+        ].filter(Boolean).join(' ');
+        return {
+          label: n.role,
+          depth: depth + 1,
+          start: n.startOffsetMs || 0,
+          end: n.endOffsetMs || n.startOffsetMs || 0,
+          dur: n.durationMs || 0,
+          cls,
+          tip: esc(`<div class="tt-title">${n.role}</div><div class="tt-line"><span>Inicio</span><span>+${fmtDur(n.startOffsetMs)}</span></div><div class="tt-line"><span>Duración</span><strong>${fmtDur(n.durationMs)}</strong></div><div class="tt-line"><span>Estado</span><span>${n.status}</span></div>${n.hasTranscript ? `<div class="tt-line"><span>In+Out</span><span>${fmt(n.totalTokens)}</span></div>` : ''}`)
+        };
+      })
+    ];
+    const ganttEl = $('agentGanttBody');
+    ganttEl.innerHTML = ganttRows.map(r => {
+      const leftPct = Math.min(99, Math.max(0, (r.start / spanMs) * 100));
+      const widthPct = Math.max(0.8, Math.min(100 - leftPct, ((r.end - r.start) / spanMs) * 100));
+      return `
+        <div class="gantt-row">
+          <div class="gantt-label" style="--depth:${r.depth}" title="${esc(r.label)}">${esc(r.label)}</div>
+          <div class="gantt-track">
+            <div class="gantt-bar ${r.cls}" style="left:${leftPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%;" data-tip="${r.tip}"></div>
+          </div>
+          <div class="gantt-dur">${fmtDur(r.dur)}</div>
+        </div>
+      `;
+    }).join('');
+    wireTips(ganttEl);
+  }
+
   function renderDetail(d) {
     $('detIdPill').textContent = `#${d.id.slice(0, 8)}`;
     $('detIdPill').title = d.id;
@@ -3665,17 +3981,35 @@
     $('detPrompt').textContent = d.firstPrompt || '(Sin prompt de usuario)';
     $('toolsSessTag').textContent = `#${d.id.slice(0, 8)}`;
 
+    const crumb = $('parentCrumb');
+    if (d.parentSessionId) {
+      crumb.classList.add('visible');
+      $('parentCrumbText').textContent = `Subagente de la sesión #${d.parentSessionId.slice(0, 8)}`;
+      $('btnBackToParent').dataset.parentId = d.parentSessionId;
+    } else {
+      crumb.classList.remove('visible');
+      delete $('btnBackToParent').dataset.parentId;
+    }
+
     const withCache = d.totalWithCacheTokens ?? (d.inputTokens + d.cacheReadTokens + d.outputTokens);
     const cachePct = withCache > 0 ? Math.round((d.cacheReadTokens / withCache) * 100) : 0;
+    const at = d.agentTotals;
+    const hasAgents = at && at.totalNodes > 0 && at.delegated && at.delegated.totalTokens > 0;
 
     $('kIn').textContent = fmt(d.inputTokens);
+    $('kInSub').textContent = hasAgents ? `c/ subagentes: ${fmtCompact(at.consolidated.inputTokens)}` : 'Contexto + historial';
     $('kCache').textContent = fmt(d.cacheReadTokens);
-    $('kCacheSub').textContent = `${cachePct}% del volumen bruto`;
+    $('kCacheSub').textContent = hasAgents ? `${cachePct}% · c/ sub: ${fmtCompact(at.consolidated.cacheReadTokens)}` : `${cachePct}% del volumen bruto`;
     $('kOut').textContent = fmt(d.outputTokens);
+    $('kOutSub').textContent = hasAgents ? `c/ subagentes: ${fmtCompact(at.consolidated.outputTokens)}` : 'Generado por modelo';
     $('kTot').textContent = fmt(d.totalTokens);
-    $('kSteps').textContent = `${d.llmSteps} pasos LLM · ${d.totalSteps} eventos`;
+    $('kSteps').textContent = hasAgents
+      ? `Consolidado: ${fmtCompact(at.consolidated.totalTokens)} (+${fmtCompact(at.delegated.totalTokens)})`
+      : `${d.llmSteps} pasos LLM · ${d.totalSteps} eventos`;
     $('kTotCache').textContent = fmt(withCache);
+    $('kTotCacheSub').textContent = hasAgents ? `c/ subagentes: ${fmtCompact(at.consolidated.totalWithCacheTokens)}` : 'In + Cache + Out';
 
+    renderAgentFlow(d);
     renderStepChart(d.steps || []);
     updateSortHeaders();
 
@@ -3949,6 +4283,12 @@
       const isUser = st.type === 'USER_INPUT';
       const toolsTxt = st.toolCalls && st.toolCalls.length ? st.toolCalls.join(', ') : st.preview;
       const skHtml = (st.skills || []).map(sk => `<span class="pill-tag green" style="font-size:10px;padding:1px 6px;">${esc(sk)}</span>`).join(' ');
+      const agBadge = (st.toolCalls || []).some(t => /invoke_subagent|run_workflow|swarm/i.test(t))
+        ? '<span class="pill-tag blue" style="font-size:9.5px;padding:1px 5px;">SUBAGENTE</span>'
+        : (st.toolCalls || []).some(t => /^send_message$/i.test(t))
+          ? '<span class="pill-tag teal" style="font-size:9.5px;padding:1px 5px;">MSG</span>'
+          : '';
+      const chipsHtml = [skHtml, agBadge].filter(Boolean).join(' ');
       tr.innerHTML = `
         <td class="num" style="color:var(--tx-3)">${st.stepIndex}</td>
         <td>
@@ -3958,7 +4298,7 @@
         <td class="num">${st.inputTokens ? fmt(st.inputTokens) : '-'}</td>
         <td class="num" style="color:var(--teal)">${st.cacheReadTokens ? fmt(st.cacheReadTokens) : '-'}</td>
         <td class="num" style="color:var(--green)">${st.outputTokens ? fmt(st.outputTokens) : '-'}</td>
-        <td class="cell-preview">${skHtml ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">${skHtml}</div>` : ''}${esc(toolsTxt)}</td>
+        <td class="cell-preview">${chipsHtml ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">${chipsHtml}</div>` : ''}${esc(toolsTxt)}</td>
       `;
       tbody.appendChild(tr);
     }
@@ -4671,6 +5011,21 @@
     $('txtFilter').focus();
   });
 
+  const chkHideSubagents = $('chkHideSubagents');
+  if (chkHideSubagents) {
+    chkHideSubagents.addEventListener('change', () => {
+      state.hideSubagents = chkHideSubagents.checked;
+      renderSessions();
+    });
+  }
+
+  const btnBackToParent = $('btnBackToParent');
+  if (btnBackToParent) {
+    btnBackToParent.addEventListener('click', () => {
+      if (btnBackToParent.dataset.parentId) openSessionById(btnBackToParent.dataset.parentId);
+    });
+  }
+
   document.querySelectorAll('[data-sess-limit]').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('[data-sess-limit]').forEach(b => b.classList.toggle('active', b === btn));
@@ -4706,26 +5061,28 @@
   const btnResetPeriodX = $('btnResetPeriodX');
   if (periodXStart) {
     periodXStart.addEventListener('change', () => {
-      const periods = (state.dashboard && state.dashboard.periods) || [];
+      const periods = (state.dashboard && (state.dashboard.availablePeriods || state.dashboard.periods)) || [];
       const sIdx = periods.findIndex(p => p.key === periodXStart.value);
       const eIdx = periods.findIndex(p => p.key === state.periodXEnd);
       state.periodXStart = periodXStart.value;
+      state.periodXShowAll = false;
       if (sIdx >= 0 && eIdx >= 0 && sIdx > eIdx) {
         state.periodXEnd = state.periodXStart;
       }
-      if (state.dashboard) renderPeriodChart(periods);
+      fetchDashboard({ showLoader: true });
     });
   }
   if (periodXEnd) {
     periodXEnd.addEventListener('change', () => {
-      const periods = (state.dashboard && state.dashboard.periods) || [];
+      const periods = (state.dashboard && (state.dashboard.availablePeriods || state.dashboard.periods)) || [];
       const sIdx = periods.findIndex(p => p.key === state.periodXStart);
       const eIdx = periods.findIndex(p => p.key === periodXEnd.value);
       state.periodXEnd = periodXEnd.value;
+      state.periodXShowAll = false;
       if (sIdx >= 0 && eIdx >= 0 && eIdx < sIdx) {
         state.periodXStart = state.periodXEnd;
       }
-      if (state.dashboard) renderPeriodChart(periods);
+      fetchDashboard({ showLoader: true });
     });
   }
   if (btnResetPeriodX) {
@@ -4733,7 +5090,7 @@
       state.periodXStart = '';
       state.periodXEnd = '';
       state.periodXShowAll = true;
-      if (state.dashboard) renderPeriodChart(state.dashboard.periods || []);
+      fetchDashboard({ showLoader: true });
     });
   }
 

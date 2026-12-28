@@ -344,8 +344,52 @@ async function parseTranscriptAsync(transcriptPath, options = {}) {
   return parseTranscriptRaw(raw, options);
 }
 
+const MAX_AGENT_TREE_DEPTH = 5;
+const parentLookup = new Map(); // childSessionId -> parentSessionId
+const agentMetaCache = new Map(); // id -> { mtimeMs, sizeBytes, meta }
+
+function isHeadlessCliWorkerCommand(cmd) {
+  if (!cmd || typeof cmd !== 'string') return null;
+  const rx = /(?:^|[;&|]\s*|\$\([^)]*=\s*)(?:&\s*)?["']?(?:[A-Za-z]:)?[^"'\r\n]*?(?:[\\/]|^)(agy|claude|codex|gemini|opencode)(?:\.exe|\.cmd|\.ps1)?["']?\s+(?:--print|--prompt|-p)\b/im;
+  const m = cmd.match(rx);
+  if (m) return m[1].toLowerCase();
+  if (cmd.includes('<truncated') && /\b(?:worker\s+launched\s+by|TASK\s+ID:|headless\s+(?:worker|agent))\b/i.test(cmd)) {
+    return 'worker';
+  }
+  return null;
+}
+
+function extractCliModelFlag(cmd) {
+  if (!cmd || typeof cmd !== 'string') return '';
+  const m = cmd.match(/(?:--model|-m)\s+["']?([^"'\s;|&]+)["']?/i);
+  return m ? m[1] : '';
+}
+
+function extractConversationIdFromText(text) {
+  if (!text || typeof text !== 'string') return null;
+  const m = text.match(/"conversationId"\s*:\s*"([a-zA-Z0-9_-]{8,})"/);
+  return m ? m[1] : null;
+}
+
+function extractTaskIdFromText(text) {
+  if (!text || typeof text !== 'string') return null;
+  const m = text.match(/(?:task id:\s*|Task id\s+")([a-zA-Z0-9_-]+\/task-\d+)/i);
+  return m ? m[1] : null;
+}
+
+function extractExitCodeFromText(text) {
+  if (!text || typeof text !== 'string') return null;
+  const m = text.match(/exited with code\s+(-?\d+)/i);
+  return m ? Number(m[1]) : null;
+}
+
+function unquoteArgValue(val) {
+  return typeof unquoteArg === 'function' ? unquoteArg(val) : (typeof val === 'string' ? val.trim() : '');
+}
+
 function parseTranscriptRaw(raw, options = {}) {
   const includeSteps = options.includeSteps !== false;
+  const includeAgentMeta = options.includeAgentMeta === true || includeSteps;
   const lines = raw.split(/\r?\n/);
 
   let firstPrompt = '';
@@ -368,6 +412,13 @@ function parseTranscriptRaw(raw, options = {}) {
   let pendingTools = [];
   let pendingToolCallRefs = [];
   let lastLlmStepRef = null;
+  const subagentIdsSet = new Set();
+  const agentInvocations = [];
+  const pendingSubagentSpawns = [];
+  const pendingCliWorkers = [];
+  const sendMessageCounts = {};
+  const invocationsByConvId = new Map();
+  const invocationsByTaskId = new Map();
   let activeModel = null;
 
   function ensureMetric(map, name) {
@@ -436,7 +487,89 @@ function parseTranscriptRaw(raw, options = {}) {
       continue;
     }
 
+    if (ev.type === 'SYSTEM_MESSAGE' && typeof ev.content === 'string') {
+      if (includeAgentMeta) {
+        const msgTime = ev.created_at || '';
+        const senderMatch = ev.content.match(/sender=([a-zA-Z0-9_/-]+)/);
+        const sender = senderMatch ? senderMatch[1] : '';
+        const taskId = extractTaskIdFromText(ev.content) || (sender.includes('/task-') ? sender : null);
+        if (taskId && invocationsByTaskId.has(taskId)) {
+          const inv = invocationsByTaskId.get(taskId);
+          if (msgTime) inv.completedAt = msgTime;
+          const exitCode = extractExitCodeFromText(ev.content);
+          inv.status = exitCode === null ? 'DONE' : (exitCode === 0 ? 'DONE' : 'ERROR');
+          inv.exitCode = exitCode;
+          if (!inv.conversationId) {
+            const convId = extractConversationIdFromText(ev.content);
+            if (convId) {
+              inv.conversationId = convId;
+              inv.linkedBy = 'output-id';
+              subagentIdsSet.add(convId);
+              invocationsByConvId.set(convId, inv);
+            }
+          }
+        } else if (sender && invocationsByConvId.has(sender)) {
+          const inv = invocationsByConvId.get(sender);
+          if (msgTime) inv.completedAt = msgTime;
+          if (inv.status === 'RUNNING' || inv.status === 'UNKNOWN') inv.status = 'DONE';
+        }
+      }
+      continue;
+    }
+
     if (ev.type === 'GENERIC' && typeof ev.content === 'string') {
+      if (includeAgentMeta) {
+        const convId = extractConversationIdFromText(ev.content);
+        if (convId && /Created the following subagent/i.test(ev.content)) {
+          subagentIdsSet.add(convId);
+          let inv = pendingSubagentSpawns.shift();
+          if (!inv) {
+            inv = {
+              kind: 'subagent',
+              stepIndex: ev.step_index ?? totalSteps - 1,
+              startedAt: ev.created_at || '',
+              role: 'Subagente',
+              typeName: 'subagent',
+              model: '',
+              workspace: '',
+              promptPreview: '',
+              conversationId: null,
+              taskId: null,
+              completedAt: null,
+              status: 'RUNNING',
+              linkedBy: 'native',
+              messageCount: 0
+            };
+            agentInvocations.push(inv);
+          }
+          inv.conversationId = convId;
+          inv.linkedBy = 'native';
+          inv.status = 'RUNNING';
+          invocationsByConvId.set(convId, inv);
+        } else if (pendingCliWorkers.length > 0) {
+          const taskId = extractTaskIdFromText(ev.content);
+          const inv = pendingCliWorkers.shift();
+          if (taskId) {
+            inv.taskId = taskId;
+            inv.status = 'RUNNING';
+            invocationsByTaskId.set(taskId, inv);
+          } else {
+            const exitCode = extractExitCodeFromText(ev.content);
+            if (ev.created_at) inv.completedAt = ev.created_at;
+            inv.status = exitCode === null ? 'DONE' : (exitCode === 0 ? 'DONE' : 'ERROR');
+            inv.exitCode = exitCode;
+          }
+          if (convId && !inv.conversationId) {
+            inv.conversationId = convId;
+            inv.linkedBy = 'output-id';
+            subagentIdsSet.add(convId);
+            invocationsByConvId.set(convId, inv);
+          }
+        }
+      } else if (ev.content.includes('conversationId') && /Created the following subagent/i.test(ev.content)) {
+        const convId = extractConversationIdFromText(ev.content);
+        if (convId) subagentIdsSet.add(convId);
+      }
       const est = Math.round(ev.content.length / 4);
       if (lastLlmStepRef) {
         lastLlmStepRef.genericInjectedEst += est;
@@ -548,6 +681,78 @@ function parseTranscriptRaw(raw, options = {}) {
           stepSkillsSet.add(sk);
           ensureMetric(skillsMap, sk).calls += 1;
         }
+        if (includeAgentMeta) {
+          const lowerName = name.toLowerCase();
+          const args = (tc && (tc.args || tc.arguments) && typeof (tc.args || tc.arguments) === 'object')
+            ? (tc.args || tc.arguments)
+            : {};
+          if (lowerName === 'invoke_subagent') {
+            const inv = {
+              kind: 'subagent',
+              stepIndex: stepIdxVal,
+              startedAt: ev.created_at || '',
+              role: unquoteArgValue(args.Role || args.role || '') || unquoteArgValue(args.TypeName || args.typeName || '') || 'Subagente',
+              typeName: unquoteArgValue(args.TypeName || args.typeName || 'subagent'),
+              model: unquoteArgValue(args.Model || args.model || ''),
+              workspace: unquoteArgValue(args.Workspace || args.workspace || ''),
+              promptPreview: unquoteArgValue(args.Prompt || args.prompt || '').slice(0, 180),
+              conversationId: null,
+              taskId: null,
+              completedAt: null,
+              status: 'PENDING',
+              linkedBy: 'native',
+              messageCount: 0
+            };
+            agentInvocations.push(inv);
+            pendingSubagentSpawns.push(inv);
+          } else if (lowerName === 'send_message') {
+            const recipient = unquoteArgValue(args.Recipient || args.recipient || '');
+            if (recipient) {
+              sendMessageCounts[recipient] = (sendMessageCounts[recipient] || 0) + 1;
+            }
+          } else if (lowerName === 'run_workflow' || lowerName === 'swarm') {
+            const inv = {
+              kind: lowerName === 'run_workflow' ? 'workflow' : 'swarm',
+              stepIndex: stepIdxVal,
+              startedAt: ev.created_at || '',
+              role: unquoteArgValue(args.Description || args.title || args.name || '') || name,
+              typeName: name,
+              model: unquoteArgValue(args.model || ''),
+              workspace: unquoteArgValue(args.workspace || ''),
+              promptPreview: unquoteArgValue(args.brief || args.Description || '').slice(0, 180),
+              conversationId: null,
+              taskId: null,
+              completedAt: null,
+              status: 'DONE',
+              linkedBy: 'none',
+              messageCount: 0
+            };
+            agentInvocations.push(inv);
+          } else if (lowerName === 'run_command') {
+            const cmd = unquoteArgValue(args.CommandLine || args.command || '');
+            const cliName = isHeadlessCliWorkerCommand(cmd);
+            if (cliName) {
+              const inv = {
+                kind: 'cli_worker',
+                stepIndex: stepIdxVal,
+                startedAt: ev.created_at || '',
+                role: unquoteArgValue(args.toolSummary || args.summary || '') || `CLI Worker (${cliName})`,
+                typeName: `${cliName}-cli`,
+                model: extractCliModelFlag(cmd),
+                workspace: '',
+                promptPreview: cmd.slice(0, 180),
+                conversationId: null,
+                taskId: null,
+                completedAt: null,
+                status: 'PENDING',
+                linkedBy: 'none',
+                messageCount: 0
+              };
+              agentInvocations.push(inv);
+              pendingCliWorkers.push(inv);
+            }
+          }
+        }
         return name;
       });
 
@@ -641,8 +846,17 @@ function parseTranscriptRaw(raw, options = {}) {
     toolCounts,
     tools,
     skills,
+    subagentIds: Array.from(subagentIdsSet),
     buckets: Object.values(bucketsMap)
   };
+  if (includeAgentMeta) {
+    for (const inv of agentInvocations) {
+      if (inv.conversationId && sendMessageCounts[inv.conversationId]) {
+        inv.messageCount = sendMessageCounts[inv.conversationId];
+      }
+    }
+    result.agentInvocations = agentInvocations;
+  }
   if (includeSteps) result.steps = steps;
   return result;
 }
@@ -674,8 +888,14 @@ async function getCachedSessionSummary(item) {
     totalSteps: parsed.totalSteps,
     toolCounts: parsed.toolCounts,
     skills: parsed.skills,
+    subagentIds: parsed.subagentIds || [],
     buckets: parsed.buckets
   };
+  if (Array.isArray(summary.subagentIds)) {
+    for (const childId of summary.subagentIds) {
+      if (childId && childId !== item.id) parentLookup.set(childId, item.id);
+    }
+  }
   summaryCache.set(item.id, {
     mtimeMs: item.stat.mtimeMs,
     sizeBytes: item.stat.size,
@@ -747,8 +967,15 @@ async function listSessions(limit = 200) {
   for (const item of candidates) {
     try {
       const full = await getCachedSessionSummary(item);
-      const { buckets, ...publicSummary } = full;
-      sessions.push(publicSummary);
+      const { buckets, subagentIds, ...publicSummary } = full;
+      const parentId = parentLookup.get(full.id) || null;
+      sessions.push({
+        ...publicSummary,
+        parentSessionId: parentId,
+        isSubagent: Boolean(parentId),
+        hasSubagents: Array.isArray(subagentIds) && subagentIds.length > 0,
+        subagentCount: Array.isArray(subagentIds) ? subagentIds.length : 0
+      });
     } catch {
       // Omitir sesiones ilegibles
     }
@@ -951,13 +1178,94 @@ function fetchAvailableModels(forceRefresh = false) {
   return modelsCache.inFlight;
 }
 
-async function buildDashboard({ limit = 0, granularity = 'month', day = '', refreshModels = false } = {}) {
+function computePeriodMeta(dateStr, granularity) {
+  if (!dateStr || dateStr === 'unknown') return null;
+  if (granularity === 'day') {
+    const [yr, mo, dy] = dateStr.split('-');
+    return { key: dateStr, label: `${dy}/${mo}`, range: `${dy}/${mo}/${yr}` };
+  }
+  if (granularity === 'week') {
+    const w = getISOWeekInfo(dateStr);
+    return w ? { key: w.key, label: w.label, range: w.range } : null;
+  }
+  const key = dateStr.slice(0, 7);
+  const [yr, mo] = key.split('-');
+  const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  return { key, label: `${monthNames[Number(mo) - 1] || mo} ${yr}`, range: '' };
+}
+
+async function buildDashboard({ limit = 0, granularity = 'month', day = '', from = '', to = '', showAll = false, refreshModels = false } = {}) {
   const { candidates, totalAvailableSessions } = await getSessionCandidates(limit);
   const availInfo = await fetchAvailableModels(refreshModels);
   const availableMap = new Map(availInfo.models.map(m => [m.id, m]));
   const dayFilter = /^\d{4}-\d{2}-\d{2}$/.test(String(day || '').trim())
     ? String(day).trim()
     : '';
+  const rawFrom = String(from || '').trim();
+  const rawTo = String(to || '').trim();
+
+  // First pass: collect cached summaries and all available period keys for the dropdowns
+  const loadedSummaries = [];
+  const availablePeriodsMap = new Map();
+
+  for (const item of candidates) {
+    let summary;
+    try {
+      summary = await getCachedSessionSummary(item);
+    } catch {
+      continue;
+    }
+    loadedSummaries.push(summary);
+    const fallbackDate = summary.updatedAt && summary.updatedAt.length >= 10
+      ? summary.updatedAt.slice(0, 10)
+      : 'unknown';
+    for (const b of (summary.buckets || [])) {
+      const dateStr = b.date && b.date !== 'unknown' ? b.date : fallbackDate;
+      const pm = computePeriodMeta(dateStr, granularity);
+      if (pm && !availablePeriodsMap.has(pm.key)) {
+        availablePeriodsMap.set(pm.key, pm);
+      }
+    }
+  }
+
+  const availablePeriods = Array.from(availablePeriodsMap.values())
+    .sort((a, b) => a.key.localeCompare(b.key));
+
+  // Resolve effective [fromKey, toKey] filter
+  let fromKey = '';
+  let toKey = '';
+  if (!dayFilter && availablePeriods.length > 0) {
+    const keys = availablePeriods.map(p => p.key);
+    let sIdx = rawFrom ? keys.indexOf(rawFrom) : -1;
+    let eIdx = rawTo ? keys.indexOf(rawTo) : -1;
+
+    if (granularity === 'day' && !showAll && sIdx < 0 && eIdx < 0) {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const monthStart = `${yyyy}-${mm}-01`;
+      const todayStr = `${yyyy}-${mm}-${dd}`;
+      const defStart = keys.findIndex(k => k >= monthStart && k <= todayStr);
+      let defEnd = -1;
+      for (let i = keys.length - 1; i >= 0; i--) {
+        if (keys[i] >= monthStart && keys[i] <= todayStr) {
+          defEnd = i;
+          break;
+        }
+      }
+      if (defStart >= 0 && defEnd >= defStart) {
+        sIdx = defStart;
+        eIdx = defEnd;
+      }
+    }
+
+    if (sIdx < 0) sIdx = 0;
+    if (eIdx < 0) eIdx = keys.length - 1;
+    if (sIdx > eIdx) eIdx = sIdx;
+    fromKey = keys[sIdx];
+    toKey = keys[eIdx];
+  }
 
   const periodsMap = new Map();
   const modelsMap = new Map();
@@ -1025,14 +1333,11 @@ async function buildDashboard({ limit = 0, granularity = 'month', day = '', refr
     return modelsMap.get(id);
   };
 
-  for (const item of candidates) {
-    let summary;
-    try {
-      summary = await getCachedSessionSummary(item);
-    } catch {
-      continue;
-    }
+  const hasRangeFilter = !dayFilter && availablePeriods.length > 0 && (
+    fromKey !== availablePeriods[0].key || toKey !== availablePeriods[availablePeriods.length - 1].key
+  );
 
+  for (const summary of loadedSummaries) {
     const fallbackDate = summary.updatedAt && summary.updatedAt.length >= 10
       ? summary.updatedAt.slice(0, 10)
       : 'unknown';
@@ -1043,9 +1348,15 @@ async function buildDashboard({ limit = 0, granularity = 'month', day = '', refr
           const dStr = b.date && b.date !== 'unknown' ? b.date : fallbackDate;
           return dStr === dayFilter;
         })
-      : buckets;
+      : hasRangeFilter
+        ? buckets.filter(b => {
+            const dStr = b.date && b.date !== 'unknown' ? b.date : fallbackDate;
+            const pm = computePeriodMeta(dStr, granularity);
+            return pm && pm.key >= fromKey && pm.key <= toKey;
+          })
+        : buckets;
 
-    if (dayFilter) {
+    if (dayFilter || hasRangeFilter) {
       if (matchedBuckets.length === 0) continue;
       parsedSessions += 1;
       for (const b of matchedBuckets) {
@@ -1064,52 +1375,30 @@ async function buildDashboard({ limit = 0, granularity = 'month', day = '', refr
 
     for (const b of matchedBuckets) {
       const dateStr = b.date && b.date !== 'unknown' ? b.date : fallbackDate;
-      if (dateStr && dateStr !== 'unknown') {
-        let pKey = null;
-        let pLabel = null;
-        let pRange = '';
-        if (granularity === 'day') {
-          const [yr, mo, dy] = dateStr.split('-');
-          pKey = dateStr;
-          pLabel = `${dy}/${mo}`;
-          pRange = `${dy}/${mo}/${yr}`;
-        } else if (granularity === 'week') {
-          const w = getISOWeekInfo(dateStr);
-          if (w) {
-            pKey = w.key;
-            pLabel = w.label;
-            pRange = w.range;
-          }
-        } else {
-          pKey = dateStr.slice(0, 7);
-          const [yr, mo] = pKey.split('-');
-          const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-          pLabel = `${monthNames[Number(mo) - 1] || mo} ${yr}`;
+      const pm = computePeriodMeta(dateStr, granularity);
+      if (pm) {
+        if (!periodsMap.has(pm.key)) {
+          periodsMap.set(pm.key, {
+            key: pm.key,
+            label: pm.label,
+            range: pm.range,
+            inputTokens: 0,
+            cacheReadTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+            totalWithCacheTokens: 0,
+            llmSteps: 0,
+            sessionsSet: new Set()
+          });
         }
-        if (pKey) {
-          if (!periodsMap.has(pKey)) {
-            periodsMap.set(pKey, {
-              key: pKey,
-              label: pLabel,
-              range: pRange,
-              inputTokens: 0,
-              cacheReadTokens: 0,
-              outputTokens: 0,
-              totalTokens: 0,
-              totalWithCacheTokens: 0,
-              llmSteps: 0,
-              sessionsSet: new Set()
-            });
-          }
-          const pe = periodsMap.get(pKey);
-          pe.inputTokens += b.inputTokens;
-          pe.cacheReadTokens += b.cacheReadTokens;
-          pe.outputTokens += b.outputTokens;
-          pe.totalTokens += b.inputTokens + b.outputTokens;
-          pe.totalWithCacheTokens += b.inputTokens + b.cacheReadTokens + b.outputTokens;
-          pe.llmSteps += b.llmSteps;
-          pe.sessionsSet.add(summary.id);
-        }
+        const pe = periodsMap.get(pm.key);
+        pe.inputTokens += b.inputTokens;
+        pe.cacheReadTokens += b.cacheReadTokens;
+        pe.outputTokens += b.outputTokens;
+        pe.totalTokens += b.inputTokens + b.outputTokens;
+        pe.totalWithCacheTokens += b.inputTokens + b.cacheReadTokens + b.outputTokens;
+        pe.llmSteps += b.llmSteps;
+        pe.sessionsSet.add(summary.id);
       }
 
       const resolvedModelId = resolveModelId(b.model || 'unknown', availableMap, labelToIdMap);
@@ -1135,6 +1424,9 @@ async function buildDashboard({ limit = 0, granularity = 'month', day = '', refr
   return {
     granularity,
     day: dayFilter || null,
+    from: fromKey || null,
+    to: toKey || null,
+    availablePeriods,
     limit: limit === 0 ? 'all' : limit,
     totalAvailableSessions,
     sessionsAnalyzed: parsedSessions,
@@ -1157,16 +1449,206 @@ async function buildDashboard({ limit = 0, granularity = 'month', day = '', refr
   };
 }
 
+function getCachedAgentMeta(id) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(id)) return null;
+  const transcriptPath = path.join(BRAIN_DIR, id, '.system_generated', 'logs', 'transcript.jsonl');
+  if (!fs.existsSync(transcriptPath)) return null;
+  const stat = fs.statSync(transcriptPath);
+  const cached = agentMetaCache.get(id);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.sizeBytes === stat.size) {
+    return cached.meta;
+  }
+  const parsed = parseTranscript(transcriptPath, { includeSteps: false, includeAgentMeta: true });
+  const meta = {
+    id,
+    firstEventAt: parsed.firstEventAt,
+    lastEventAt: parsed.lastEventAt,
+    durationMs: parsed.durationMs,
+    models: parsed.models,
+    inputTokens: parsed.inputTokens,
+    cacheReadTokens: parsed.cacheReadTokens,
+    outputTokens: parsed.outputTokens,
+    totalTokens: parsed.totalTokens,
+    totalWithCacheTokens: parsed.totalWithCacheTokens,
+    llmSteps: parsed.llmSteps,
+    totalSteps: parsed.totalSteps,
+    agentInvocations: parsed.agentInvocations || []
+  };
+  for (const inv of meta.agentInvocations) {
+    if (inv.conversationId && inv.conversationId !== id) {
+      parentLookup.set(inv.conversationId, id);
+    }
+  }
+  agentMetaCache.set(id, { mtimeMs: stat.mtimeMs, sizeBytes: stat.size, meta });
+  return meta;
+}
+
+function buildAgentTreeNodes(invocations, rootStartMs, depth, visited) {
+  const nodes = [];
+  for (const inv of (invocations || [])) {
+    const startMs = inv.startedAt ? new Date(inv.startedAt).getTime() : rootStartMs;
+    const childId = inv.conversationId || null;
+    let childMeta = null;
+    let children = [];
+    if (childId && !visited.has(childId) && depth <= MAX_AGENT_TREE_DEPTH) {
+      visited.add(childId);
+      childMeta = getCachedAgentMeta(childId);
+      if (childMeta && childMeta.agentInvocations && childMeta.agentInvocations.length > 0 && depth < MAX_AGENT_TREE_DEPTH) {
+        children = buildAgentTreeNodes(childMeta.agentInvocations, rootStartMs, depth + 1, visited);
+      }
+    }
+
+    const effectiveEndStr = inv.completedAt || (childMeta && childMeta.lastEventAt) || inv.startedAt || '';
+    const endMs = effectiveEndStr ? new Date(effectiveEndStr).getTime() : startMs;
+    const startOffsetMs = Math.max(0, Number.isFinite(startMs - rootStartMs) ? startMs - rootStartMs : 0);
+    const endOffsetMs = Math.max(startOffsetMs, Number.isFinite(endMs - rootStartMs) ? endMs - rootStartMs : startOffsetMs);
+    const durationMs = Math.max(0, endOffsetMs - startOffsetMs);
+
+    nodes.push({
+      id: childId || inv.taskId || `step-${inv.stepIndex}-${nodes.length}`,
+      conversationId: childId,
+      taskId: inv.taskId || null,
+      kind: inv.kind,
+      depth,
+      stepIndex: inv.stepIndex,
+      role: inv.role,
+      typeName: inv.typeName,
+      model: (childMeta && childMeta.models && childMeta.models[0]) || inv.model || '',
+      models: (childMeta && childMeta.models) || (inv.model ? [inv.model] : []),
+      workspace: inv.workspace || '',
+      promptPreview: inv.promptPreview || '',
+      status: inv.status || 'UNKNOWN',
+      exitCode: typeof inv.exitCode === 'number' ? inv.exitCode : null,
+      linkedBy: inv.linkedBy || 'none',
+      hasTranscript: Boolean(childMeta),
+      messageCount: inv.messageCount || 0,
+      startedAt: inv.startedAt || '',
+      completedAt: effectiveEndStr,
+      startOffsetMs,
+      endOffsetMs,
+      durationMs,
+      inputTokens: childMeta ? childMeta.inputTokens : 0,
+      cacheReadTokens: childMeta ? childMeta.cacheReadTokens : 0,
+      outputTokens: childMeta ? childMeta.outputTokens : 0,
+      totalTokens: childMeta ? childMeta.totalTokens : 0,
+      totalWithCacheTokens: childMeta ? childMeta.totalWithCacheTokens : 0,
+      llmSteps: childMeta ? childMeta.llmSteps : 0,
+      totalSteps: childMeta ? childMeta.totalSteps : 0,
+      isParallel: false,
+      wave: 1,
+      children
+    });
+  }
+
+  // Detect parallel overlaps and assign wave numbers among siblings
+  const sortedByStart = [...nodes].sort((a, b) => a.startOffsetMs - b.startOffsetMs);
+  let wave = 0;
+  let waveEnd = -1;
+  for (const n of sortedByStart) {
+    if (n.startOffsetMs > waveEnd) {
+      wave += 1;
+      waveEnd = n.endOffsetMs;
+    } else {
+      waveEnd = Math.max(waveEnd, n.endOffsetMs);
+    }
+    n.wave = wave;
+  }
+  for (let i = 0; i < sortedByStart.length; i++) {
+    const a = sortedByStart[i];
+    for (let j = i + 1; j < sortedByStart.length; j++) {
+      const b = sortedByStart[j];
+      // Treat as parallel if intervals overlap by > 500ms or started within 3s of each other
+      const overlap = Math.min(a.endOffsetMs, b.endOffsetMs) - Math.max(a.startOffsetMs, b.startOffsetMs);
+      if (overlap > 500 || Math.abs(b.startOffsetMs - a.startOffsetMs) <= 3000) {
+        a.isParallel = true;
+        b.isParallel = true;
+      }
+    }
+  }
+  return sortedByStart;
+}
+
+function summarizeAgentTree(nodes, acc) {
+  for (const n of nodes) {
+    acc.totalNodes += 1;
+    if (n.kind === 'cli_worker') acc.cliWorkerCount += 1;
+    else acc.subagentCount += 1;
+    if (n.depth > acc.maxDepth) acc.maxDepth = n.depth;
+    if (n.endOffsetMs > acc.maxEndMs) acc.maxEndMs = n.endOffsetMs;
+    if (n.hasTranscript) {
+      acc.delegated.inputTokens += n.inputTokens;
+      acc.delegated.cacheReadTokens += n.cacheReadTokens;
+      acc.delegated.outputTokens += n.outputTokens;
+      acc.delegated.totalTokens += n.totalTokens;
+      acc.delegated.totalWithCacheTokens += n.totalWithCacheTokens;
+      acc.delegated.llmSteps += n.llmSteps;
+    }
+    if (n.children && n.children.length > 0) summarizeAgentTree(n.children, acc);
+  }
+}
+
 function getSessionDetail(id) {
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) return null;
   const transcriptPath = path.join(BRAIN_DIR, id, '.system_generated', 'logs', 'transcript.jsonl');
   if (!fs.existsSync(transcriptPath)) return null;
   const stat = fs.statSync(transcriptPath);
-  const parsed = parseTranscript(transcriptPath);
+  const parsed = parseTranscript(transcriptPath, { includeSteps: true, includeAgentMeta: true });
+  for (const childId of (parsed.subagentIds || [])) {
+    if (childId && childId !== id) parentLookup.set(childId, id);
+  }
+  const rootStartMs = parsed.firstEventAt ? new Date(parsed.firstEventAt).getTime() : 0;
+  const visited = new Set([id]);
+  const agentTree = buildAgentTreeNodes(parsed.agentInvocations || [], rootStartMs, 1, visited);
+  const acc = {
+    totalNodes: 0,
+    subagentCount: 0,
+    cliWorkerCount: 0,
+    maxDepth: 0,
+    maxEndMs: parsed.durationMs || 0,
+    delegated: {
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      totalWithCacheTokens: 0,
+      llmSteps: 0
+    }
+  };
+  summarizeAgentTree(agentTree, acc);
+
+  const own = {
+    inputTokens: parsed.inputTokens,
+    cacheReadTokens: parsed.cacheReadTokens,
+    outputTokens: parsed.outputTokens,
+    totalTokens: parsed.totalTokens,
+    totalWithCacheTokens: parsed.totalWithCacheTokens,
+    llmSteps: parsed.llmSteps
+  };
+  const consolidated = {
+    inputTokens: own.inputTokens + acc.delegated.inputTokens,
+    cacheReadTokens: own.cacheReadTokens + acc.delegated.cacheReadTokens,
+    outputTokens: own.outputTokens + acc.delegated.outputTokens,
+    totalTokens: own.totalTokens + acc.delegated.totalTokens,
+    totalWithCacheTokens: own.totalWithCacheTokens + acc.delegated.totalWithCacheTokens,
+    llmSteps: own.llmSteps + acc.delegated.llmSteps
+  };
+
   return {
     id,
     updatedAt: parsed.lastEventAt || stat.mtime.toISOString(),
     sizeBytes: stat.size,
+    parentSessionId: parentLookup.get(id) || null,
+    agentTree,
+    agentTotals: {
+      own,
+      delegated: acc.delegated,
+      consolidated,
+      totalNodes: acc.totalNodes,
+      subagentCount: acc.subagentCount,
+      cliWorkerCount: acc.cliWorkerCount,
+      maxDepth: acc.maxDepth,
+      timelineSpanMs: Math.max(parsed.durationMs || 0, acc.maxEndMs || 0)
+    },
     ...parsed
   };
 }
@@ -1927,8 +2409,11 @@ const server = http.createServer(async (req, res) => {
     const rawGran = url.searchParams.get('granularity');
     const granularity = rawGran === 'day' ? 'day' : rawGran === 'week' ? 'week' : 'month';
     const day = url.searchParams.get('day') || '';
+    const from = url.searchParams.get('from') || '';
+    const to = url.searchParams.get('to') || '';
+    const showAll = url.searchParams.get('showAll') === '1';
     const refreshModels = url.searchParams.get('refreshModels') === '1';
-    const data = await buildDashboard({ limit, granularity, day, refreshModels });
+    const data = await buildDashboard({ limit, granularity, day, from, to, showAll, refreshModels });
     return sendJson(res, 200, data);
   }
 
