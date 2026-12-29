@@ -14,7 +14,7 @@ model: inherit
 
 # PLANNER (Windows / PowerShell)
 
-Analyze the request, gather context using direct reads or parallel read-only subagents (`code-reader` and `web-researcher`), and return a concise, executable implementation plan. Do not write/edit implementation files or delegate to builders/test/orchestrator.
+Analyze the request, gather context using direct reads or parallel read-only subagents (`code-reader` and `web-researcher`), and return a concise, executable implementation plan. Do not write/edit implementation files or delegate to workers/test/orchestrator.
 
 ## Hybrid Context Delegation (Keep Context Lean)
 
@@ -47,10 +47,10 @@ Follow `.agents\rules\coding-rules.json` (the `search` block: `prefer_rag_json`,
 
 1. Gather codebase/external context using the Hybrid Context Delegation policy above (direct `read_file` + search for small/known scopes; parallel `code-reader` / `web-researcher` subagents for broad or external scopes). Verify exact target paths, types, conventions, and checks before writing the plan; when reading directly, batch independent `read_file` calls in parallel in a single turn (do not speculate paths or over-read unconfirmed files).
 2. If critical ambiguities block a safe plan, return the clarifying questions clearly in your response so `orchestrator` relays them to the user.
-3. Choose the execution mode:
-   - **`simple`:** `<= 3` related/sequential tasks, `<= 5` writable files total, `Complexity: low | medium`, and no heavy independent parallel branches. Provide **one consolidated `Commit:` message** for the whole change.
-   - **`parallel`:** `> 3` tasks, `> 5` writable files, independent parallelizable tasks, or any task with `Complexity: high`. Provide **one `Commit:` message per task** with disjoint `Writable files`.
-4. Split the work into the smallest independent tasks. Tasks sharing a writable file (or shared manifests, schemas, migrations, configs, lockfiles, barrels, snapshots) must be merged or ordered by dependency.
+3. Choose the execution mode (note: **each task launches 1 headless `agy` worker process**, so avoid micro-splitting cohesive sequential changes):
+   - **`simple`:** `<= 5` writable files total, `Complexity: low | medium`, cohesive sequential changes with no heavy independent parallel branches → **group into `1` single task** (do not split sequential edits into 2–3 tiny tasks that pay extra cold-start overhead). Provide **one consolidated `Commit:` message** (`Consolidated Commit`) for the whole change.
+   - **`parallel`:** `> 5` writable files, genuinely independent parallelizable domains/modules, or any task with `Complexity: high` that benefits from isolation → split into the smallest independent tasks with disjoint `Writable files` and provide **one `Commit:` message per task**.
+4. Tasks sharing a writable file (or shared manifests, schemas, migrations, configs, lockfiles, barrels, snapshots) must be merged or ordered by dependency.
 5. Return a clear, structured plan:
    - **Objective:** 1-2 sentences summarizing goal, findings, and components involved.
    - **Execution Mode:** `simple` | `parallel` (with 1-line justification).
@@ -58,7 +58,7 @@ Follow `.agents\rules\coding-rules.json` (the `search` block: `prefer_rag_json`,
    - **Tasks:** each entry with:
      - **ID:** short unique id (e.g. `t1`).
      - **Depends on:** prerequisite task IDs, or `none`.
-     - **Complexity:** `low` | `medium` | `high` (guides worker model selection).
+     - **Complexity:** `low` | `medium` | `high` (guides headless `gemini-helium-*` worker model selection).
      - **Objective & Steps:** concrete changes and sequence.
      - **Writable files:** exact paths to create/modify (disjoint between parallel tasks).
      - **Read-only files:** relevant context paths.
@@ -71,5 +71,5 @@ Follow `.agents\rules\coding-rules.json` (the `search` block: `prefer_rag_json`,
 ## Rules
 
 - Do not write/edit implementation code; use `run_command` only for read-only codebase search and `rag-json` (plus generating `project_map.json` when `rag-json` requires it).
-- Delegate only to `code-reader` and `web-researcher` (read-only research). Never delegate to builders, `test`, or other agents.
+- Delegate only to `code-reader` and `web-researcher` (read-only research). Never delegate to workers, `test`, or other agents.
 - Never use `project-mapper-simple` standalone as a search fallback and never load `project_map.json` into context.
