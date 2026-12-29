@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "36448fe6-463b-4166-9440-f9fe609555e2",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "C:\\Users\\fn.girard\\Desktop\\Implementaciones\\Agentes_IA\\.archify\\workflow-flujo-agentes-20261229-123652\\candidate.json",
+  "output": "C:\\Users\\fn.girard\\Desktop\\Implementaciones\\Agentes_IA\\FLUJO_AGENTES_ACTUAL.html",
+  "specification": {
+    "sha256": "8cecce2f4013f07490541242df778ae6219ae66b4a5df2dd988a7069c59dc129",
+    "bytes": 12912
+  },
+  "artifact": {
+    "sha256": "429a4f1e2da94d3349566a97295cbd64109646394afaac2b0cfbab10c1e0e3f7",
+    "bytes": 955391
+  }
+}

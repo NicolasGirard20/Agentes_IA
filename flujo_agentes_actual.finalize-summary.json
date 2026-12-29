@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\fn.girard\\Desktop\\Implementaciones\\Agentes_IA\\.archify\\workflow-flujo-agentes-20261229-123652\\candidate.json",
+    "sha256": "8cecce2f4013f07490541242df778ae6219ae66b4a5df2dd988a7069c59dc129",
+    "bytes": 12912
+  },
+  "artifact": {
+    "path": "C:\\Users\\fn.girard\\Desktop\\Implementaciones\\Agentes_IA\\FLUJO_AGENTES_ACTUAL.html",
+    "sha256": "429a4f1e2da94d3349566a97295cbd64109646394afaac2b0cfbab10c1e0e3f7",
+    "bytes": 955391
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\fn.girard\\Desktop\\Implementaciones\\Agentes_IA\\flujo_agentes_actual.finalize.json",
+    "summaryReceipt": "C:\\Users\\fn.girard\\Desktop\\Implementaciones\\Agentes_IA\\flujo_agentes_actual.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\fn.girard\\Desktop\\Implementaciones\\Agentes_IA\\flujo_agentes_actual.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.3.0",
+    "availableVersion": "3.5.0",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.5.0",
+    "severity": "normal",
+    "summary": "Ships Macro-Grid & Workflow craft, zero-dep MCP server, browser core, PR Artifacts V1, one-screen Viewer with direct HTML save, and Node Inspector.",
+    "checkedAt": "2026-12-29T15:37:16.071Z",
+    "source": "network",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.3.0 → 3.5.0. A newer release is available. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.5.0. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:beaf5f36a6d929fcc8bde223c71ead1480236e4d7345e633d905bf366fa7d1cc"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 27719,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}
