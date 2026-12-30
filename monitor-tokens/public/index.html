@@ -4757,7 +4757,14 @@
     } else {
       stEl.style.cssText = '';
     }
-    $(`scoreText${side}`).textContent = `Puntaje: ${dg.score} / 100 · Cache Hit ${dg.cacheHitPct}%`;
+    const ss = dg.subagentSummary;
+    let subMeta = '';
+    if (ss && ss.totalNodes > 0) {
+      subMeta = ` · ${ss.totalNodes} subag. (+${fmtCompact(ss.delegatedTotalTokens)} del.)`;
+    } else if (ss && ss.isChildSession) {
+      subMeta = ' · Sesión hija';
+    }
+    $(`scoreText${side}`).textContent = `Puntaje: ${dg.score} / 100 · Cache Hit ${dg.cacheHitPct}%${subMeta}`;
 
     const body = $(`practicesBody${side}`);
     const renderItems = (items, isGood) => {
@@ -4769,6 +4776,9 @@
         const stepsHtml = (it.steps || []).length
           ? `<div class="practice-steps">${it.steps.map(st => `<span class="pill-tag" style="font-size:10px;padding:1px 5px;">P${st}</span>`).join('')}</div>`
           : '';
+        const catBadge = it.category === 'subagents'
+          ? '<span class="pill-tag teal" style="font-size:9.5px;padding:1px 5px;margin-left:4px;">Subagentes</span>'
+          : '';
         const impHtml = !isGood && it.impactTokens > 0
           ? `<span class="pill-tag amber" style="font-size:10px;">~${fmtCompact(it.impactTokens)} tok</span>`
           : isGood && it.impactTokens > 0
@@ -4777,7 +4787,7 @@
         return `
           <div class="practice-item ${cls}">
             <div class="practice-item-top">
-              <span>${isGood ? '✓' : '⚠'} ${esc(it.title)}</span>
+              <span>${isGood ? '✓' : '⚠'} ${esc(it.title)}${catBadge}</span>
               ${impHtml}
             </div>
             <div class="practice-item-desc">${esc(it.detail)}</div>
@@ -4849,17 +4859,21 @@
   }
 
   function renderRulesGuide(rules) {
-    $('rulesGuideBody').innerHTML = rules.map(r => `
+    $('rulesGuideBody').innerHTML = rules.map(r => {
+      const badgeCls = r.category === 'workflow' ? 'violet' : r.category === 'subagents' ? 'teal' : 'blue';
+      const badgeLbl = r.category === 'workflow' ? 'Agentes_IA' : r.category === 'subagents' ? 'Subagentes' : 'General';
+      return `
       <div class="rule-doc">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
           <strong>${esc(r.title)}</strong>
-          <span class="pill-tag ${r.category === 'workflow' ? 'violet' : 'blue'}" style="font-size:9.5px;">${r.category === 'workflow' ? 'Agentes_IA' : 'General'}</span>
+          <span class="pill-tag ${badgeCls}" style="font-size:9.5px;">${badgeLbl}</span>
         </div>
         <div><span style="color:var(--green);font-weight:600;">✓ Buena:</span> ${esc(r.goodThreshold)}</div>
         <div><span style="color:var(--amber);font-weight:600;">⚠ Alerta:</span> ${esc(r.badThreshold)}</div>
         <div style="color:var(--tx-3);">${esc(r.why)}</div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   }
 
   /* =========================================================

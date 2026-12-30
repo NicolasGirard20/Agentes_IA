@@ -1858,14 +1858,69 @@ const PRACTICE_RULES_GUIDE = [
     id: 'wf_subagents',
     category: 'workflow',
     title: 'Delegación a Subagentes',
-    goodThreshold: 'Uso de invoke_subagent / run_workflow para aislar investigación o tareas paralelas',
-    badThreshold: 'Sesión extensa (≥ 18 pasos LLM) sin delegar contexto en ningún subagente',
+    goodThreshold: 'Uso de invoke_subagent / run_workflow / CLI workers para aislar investigación o tareas paralelas',
+    badThreshold: 'Sesión extensa (≥ 18 pasos LLM) sin delegar contexto en ningún subagente (no aplica a sesiones hijas)',
     why: 'Aislar exploración pesada en subagentes mantiene limpio el contexto del agente principal.'
+  },
+  {
+    id: 'subagent_parallelism',
+    category: 'subagents',
+    title: 'Paralelismo de Subagentes',
+    goodThreshold: '≥ 2 subagentes hermanos ejecutados en paralelo (misma oleada)',
+    badThreshold: '≥ 3 subagentes de nivel 1 ejecutados 100% de forma secuencial',
+    why: 'Ejecutar subtareas independientes en paralelo reduce el tiempo total y el reenvío de contexto en el padre.'
+  },
+  {
+    id: 'subagent_model_sizing',
+    category: 'subagents',
+    title: 'Modelo en Subagentes',
+    goodThreshold: 'Subagentes ejecutados con modelo liviano o balanceado acorde al rol y tamaño de tarea',
+    badThreshold: 'Modelo pesado (Neon / Opus / XHigh / Orchestrator) en roles de lectura/búsqueda o tareas triviales (≤ 3 pasos y < 1.200 output)',
+    why: 'Los subagentes multiplican el consumo si todos heredan un modelo grande para explorar o resumir.'
+  },
+  {
+    id: 'subagent_overhead',
+    category: 'subagents',
+    title: 'Micro-delegación / Overhead',
+    goodThreshold: 'Subagentes con trabajo sustancial aislado (promedio ≥ 3 pasos o output delegado ≥ 1.500 tok)',
+    badThreshold: 'Subagente con ≤ 1 paso o < 250 tokens de salida habiendo consumido ≥ 10k tokens de entrada',
+    why: 'Abrir un subagente paga arranque en frío (system prompt y tools sin caché); delegar micro-tareas resulta más caro.'
+  },
+  {
+    id: 'subagent_efficiency',
+    category: 'subagents',
+    title: 'Caché y Costo Consolidado de Subagentes',
+    goodThreshold: 'Caché acumulado de hijos ≥ 65% (con ≥ 3 pasos en hijos)',
+    badThreshold: 'Costo delegado alto (≥ 150k netos o > 3× el padre con ≥ 40k delegados) con caché < 40%, o caché < 35% con ≥ 25k input delegado',
+    why: 'Delegar solo conviene si el costo oculto en los subagentes no supera con creces el ahorro del agente principal.'
+  },
+  {
+    id: 'subagent_health',
+    category: 'subagents',
+    title: 'Salud, Anidamiento y Ping-Pong',
+    goodThreshold: 'Todos en DONE, delegación plana (maxDepth === 1) y ≤ 1 mensaje extra por subagente',
+    badThreshold: 'Subagentes en ERROR, anidamiento maxDepth ≥ 3, o ≥ 4 mensajes enviados a un mismo subagente',
+    why: 'Errores, cadenas profundas o exceso de ida y vuelta desperdician tokens y señalan prompts iniciales incompletos.'
   }
 ];
 
 function isHeavyModel(id) {
   return /neon|opus|xhigh|orchestrator/i.test(String(id || ''));
+}
+
+function flattenAgentTree(nodes, acc = []) {
+  for (const n of (nodes || [])) {
+    acc.push(n);
+    if (Array.isArray(n.children) && n.children.length > 0) {
+      flattenAgentTree(n.children, acc);
+    }
+  }
+  return acc;
+}
+
+function isReadOnlySubagent(node) {
+  const hay = `${node.typeName || ''} ${node.role || ''}`;
+  return /code-reader|research|web-researcher|explorer/i.test(hay);
 }
 
 function analyzeSessionPractices(detail, { includeWorkflowRules = true } = {}) {
@@ -2108,6 +2163,232 @@ function analyzeSessionPractices(detail, { includeWorkflowRules = true } = {}) {
     });
   }
 
+  const agentTree = Array.isArray(detail.agentTree) ? detail.agentTree : [];
+  const agentTotals = detail.agentTotals || null;
+  const flatAgents = flattenAgentTree(agentTree);
+  const totalAgentNodes = (agentTotals && typeof agentTotals.totalNodes === 'number')
+    ? agentTotals.totalNodes
+    : flatAgents.length;
+  const isChildSession = Boolean(detail.parentSessionId);
+  const delegatedTotals = (agentTotals && agentTotals.delegated) || {
+    inputTokens: 0,
+    cacheReadTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+    totalWithCacheTokens: 0,
+    llmSteps: 0
+  };
+  const consolidatedTotalTokens = (agentTotals && agentTotals.consolidated && typeof agentTotals.consolidated.totalTokens === 'number')
+    ? agentTotals.consolidated.totalTokens
+    : (detail.totalTokens || 0) + (delegatedTotals.totalTokens || 0);
+  const delCtx = (delegatedTotals.inputTokens || 0) + (delegatedTotals.cacheReadTokens || 0);
+  const delCacheHitPct = delCtx > 0 ? Math.round(((delegatedTotals.cacheReadTokens || 0) / delCtx) * 100) : 0;
+  const maxDepth = (agentTotals && agentTotals.maxDepth) || flatAgents.reduce((m, n) => Math.max(m, n.depth || 1), 0);
+  const errorAgents = flatAgents.filter(n => n.status === 'ERROR' || (typeof n.exitCode === 'number' && n.exitCode !== 0));
+  const parallelAgents = flatAgents.filter(n => n.isParallel);
+
+  const subagentSummary = {
+    totalNodes: totalAgentNodes,
+    subagentCount: (agentTotals && agentTotals.subagentCount) || flatAgents.filter(n => n.kind !== 'cli_worker').length,
+    cliWorkerCount: (agentTotals && agentTotals.cliWorkerCount) || flatAgents.filter(n => n.kind === 'cli_worker').length,
+    maxDepth,
+    delegatedTotalTokens: delegatedTotals.totalTokens || 0,
+    delegatedInputTokens: delegatedTotals.inputTokens || 0,
+    delegatedCacheReadTokens: delegatedTotals.cacheReadTokens || 0,
+    delegatedLlmSteps: delegatedTotals.llmSteps || 0,
+    delegatedCacheHitPct: delCacheHitPct,
+    consolidatedTotalTokens,
+    errorCount: errorAgents.length,
+    parallelCount: parallelAgents.length,
+    isChildSession
+  };
+
+  // SUBAGENT RULES (active whenever the session spawns subagents / workers)
+  if (totalAgentNodes > 0) {
+    // S1. Parallelism among top-level siblings
+    const topLevelParallel = agentTree.filter(n => n.isParallel).length;
+    if (topLevelParallel >= 2) {
+      score += 5;
+      goods.push({
+        ruleId: 'subagent_parallelism',
+        category: 'subagents',
+        title: `Buen paralelismo de subagentes (${topLevelParallel} en paralelo)`,
+        detail: `${topLevelParallel} de ${agentTree.length} subagente(s) de nivel 1 se ejecutaron en oleadas simultáneas.`,
+        steps: agentTree.filter(n => n.isParallel).slice(0, 6).map(n => n.stepIndex).filter(v => v !== undefined),
+        impactTokens: 0
+      });
+    } else if (agentTree.length >= 3 && topLevelParallel === 0) {
+      score -= 8;
+      alerts.push({
+        ruleId: 'subagent_parallelism',
+        category: 'subagents',
+        severity: 'medium',
+        title: `Subagentes ejecutados en serie (${agentTree.length} secuenciales)`,
+        detail: 'Se lanzaron ≥ 3 subagentes hermanos de a uno en vez de agrupar tareas independientes en paralelo.',
+        steps: agentTree.slice(0, 6).map(n => n.stepIndex).filter(v => v !== undefined),
+        impactTokens: 0
+      });
+    }
+
+    // S2. Model Sizing in subagents
+    const agentsWithModel = flatAgents.filter(n => Array.isArray(n.models) && n.models.length > 0 && n.models.some(m => m && m !== 'unknown'));
+    const heavySubIssues = agentsWithModel.filter(n => {
+      const hasHeavySub = n.models.some(isHeavyModel);
+      if (!hasHeavySub) return false;
+      const isTrivial = n.hasTranscript && (n.llmSteps || 0) <= 3 && (n.outputTokens || 0) < 1200;
+      const isReadRole = isReadOnlySubagent(n);
+      return isTrivial || isReadRole;
+    });
+    if (heavySubIssues.length > 0) {
+      const estHeavyTok = heavySubIssues.reduce((s, n) => s + (n.totalTokens || 0), 0);
+      const sampleNames = [...new Set(heavySubIssues.map(n => n.role || n.typeName || 'subagente'))].slice(0, 3).join(', ');
+      score -= 8;
+      alerts.push({
+        ruleId: 'subagent_model_sizing',
+        category: 'subagents',
+        severity: 'medium',
+        title: `Modelo pesado en ${heavySubIssues.length} subagente${heavySubIssues.length > 1 ? 's' : ''} liviano${heavySubIssues.length > 1 ? 's' : ''}`,
+        detail: `Se usó un modelo grande en tareas breves o de lectura/búsqueda (${sampleNames}). Considerá usar flash/liviano.`,
+        steps: heavySubIssues.slice(0, 6).map(n => n.stepIndex).filter(v => v !== undefined),
+        impactTokens: Math.round(estHeavyTok * 0.4)
+      });
+    } else if (agentsWithModel.length >= 1) {
+      score += 5;
+      goods.push({
+        ruleId: 'subagent_model_sizing',
+        category: 'subagents',
+        title: `Dimensionamiento adecuado de modelos en subagentes (${agentsWithModel.length})`,
+        detail: 'No se detectaron modelos pesados en subagentes de lectura/búsqueda ni en micro-tareas.',
+        steps: [],
+        impactTokens: 0
+      });
+    }
+
+    // S3. Micro-delegation / Cold-start overhead
+    const agentsWithTx = flatAgents.filter(n => n.hasTranscript);
+    if (agentsWithTx.length > 0) {
+      const microAgents = agentsWithTx.filter(n =>
+        ((n.llmSteps || 0) <= 1 || (n.outputTokens || 0) < 250) && (n.inputTokens || 0) >= 10000
+      );
+      if (microAgents.length > 0) {
+        const overheadTok = microAgents.reduce((s, n) => s + (n.inputTokens || 0), 0);
+        const sample = [...new Set(microAgents.map(n => n.role || n.typeName || 'subagente'))].slice(0, 3).join(', ');
+        score -= 8;
+        alerts.push({
+          ruleId: 'subagent_overhead',
+          category: 'subagents',
+          severity: 'medium',
+          title: `Micro-delegación costosa (${microAgents.length} subagente${microAgents.length > 1 ? 's' : ''})`,
+          detail: `Arranque en frío ≥ 10k input para ≤ 1 paso o < 250 tok de salida (${sample}). Conviene resolverlo directo en el padre.`,
+          steps: microAgents.slice(0, 6).map(n => n.stepIndex).filter(v => v !== undefined),
+          impactTokens: overheadTok
+        });
+      } else {
+        const avgSubSteps = agentsWithTx.reduce((s, n) => s + (n.llmSteps || 0), 0) / agentsWithTx.length;
+        const totalSubOut = agentsWithTx.reduce((s, n) => s + (n.outputTokens || 0), 0);
+        if (avgSubSteps >= 3 || totalSubOut >= 1500) {
+          score += 4;
+          goods.push({
+            ruleId: 'subagent_overhead',
+            category: 'subagents',
+            title: `Delegación con buen retorno (${avgSubSteps.toFixed(1)} pasos prom.)`,
+            detail: `${agentsWithTx.length} subagente(s) realizaron trabajo sustancial aislado sin micro-delegaciones.`,
+            steps: [],
+            impactTokens: 0
+          });
+        }
+      }
+    }
+
+    // S4. Cache & Consolidated cost of children
+    if (delCtx > 0) {
+      const highDelegatedCost = (delegatedTotals.totalTokens || 0) >= 150000
+        || ((detail.totalTokens || 0) > 0 && (delegatedTotals.totalTokens || 0) > (detail.totalTokens || 0) * 3 && (delegatedTotals.totalTokens || 0) >= 40000);
+      if (highDelegatedCost && delCacheHitPct < 40) {
+        score -= 10;
+        alerts.push({
+          ruleId: 'subagent_efficiency',
+          category: 'subagents',
+          severity: 'high',
+          title: `Costo oculto alto en subagentes (caché ${delCacheHitPct}%)`,
+          detail: `Los subagentes sumaron ${(delegatedTotals.totalTokens || 0).toLocaleString('es-AR')} tok netos (total consolidado: ${consolidatedTotalTokens.toLocaleString('es-AR')}) con baja reutilización de caché.`,
+          steps: [],
+          impactTokens: Math.round((delegatedTotals.inputTokens || 0) * 0.45)
+        });
+      } else if (delCacheHitPct < 35 && (delegatedTotals.inputTokens || 0) >= 25000) {
+        score -= 10;
+        alerts.push({
+          ruleId: 'subagent_efficiency',
+          category: 'subagents',
+          severity: 'medium',
+          title: `Bajo aprovechamiento de caché en subagentes (${delCacheHitPct}%)`,
+          detail: `Los hijos enviaron ${(delegatedTotals.inputTokens || 0).toLocaleString('es-AR')} tokens de input nuevo con poca reutilización de caché.`,
+          steps: [],
+          impactTokens: Math.round((delegatedTotals.inputTokens || 0) * 0.4)
+        });
+      } else if ((delegatedTotals.llmSteps || 0) >= 3 && delCacheHitPct >= 65) {
+        score += 6;
+        goods.push({
+          ruleId: 'subagent_efficiency',
+          category: 'subagents',
+          title: `Buen aprovechamiento de caché en subagentes (${delCacheHitPct}%)`,
+          detail: `${(delegatedTotals.cacheReadTokens || 0).toLocaleString('es-AR')} tokens reutilizados entre ${agentsWithTx.length} subagente(s).`,
+          steps: [],
+          impactTokens: delegatedTotals.cacheReadTokens || 0
+        });
+      }
+    }
+
+    // S5. Health, Nesting depth & Ping-Pong
+    const chatterAgents = flatAgents.filter(n => (n.messageCount || 0) >= 4);
+    const hasNestingIssue = maxDepth >= 3;
+    const hasHealthIssue = errorAgents.length > 0 || hasNestingIssue || chatterAgents.length > 0;
+    if (hasHealthIssue) {
+      const reasons = [];
+      let penalty = 0;
+      let severity = 'medium';
+      if (errorAgents.length > 0) {
+        reasons.push(`${errorAgents.length} con error/fallo`);
+        penalty += 6;
+        severity = 'high';
+      }
+      if (hasNestingIssue) {
+        reasons.push(`anidamiento profundo (profundidad ${maxDepth})`);
+        penalty += 4;
+      }
+      if (chatterAgents.length > 0) {
+        const maxMsg = Math.max(...chatterAgents.map(n => n.messageCount || 0));
+        reasons.push(`${chatterAgents.length} con exceso de mensajes (pico ${maxMsg})`);
+        penalty += 4;
+      }
+      score -= Math.min(14, Math.max(8, penalty));
+      const issueSteps = [...errorAgents, ...chatterAgents].slice(0, 6).map(n => n.stepIndex).filter(v => v !== undefined);
+      alerts.push({
+        ruleId: 'subagent_health',
+        category: 'subagents',
+        severity,
+        title: `Problemas de salud en subagentes (${reasons.join(', ')})`,
+        detail: 'Revisá fallos en ejecución, cadenas de delegación profundas o prompts iniciales ambiguos que fuerzan ida y vuelta.',
+        steps: issueSteps,
+        impactTokens: errorAgents.reduce((s, n) => s + (n.totalTokens || 0), 0)
+      });
+    } else {
+      const allDone = flatAgents.every(n => n.status === 'DONE');
+      const maxMsg = flatAgents.reduce((m, n) => Math.max(m, n.messageCount || 0), 0);
+      if (allDone && maxDepth === 1 && maxMsg <= 1) {
+        score += 4;
+        goods.push({
+          ruleId: 'subagent_health',
+          category: 'subagents',
+          title: 'Subagentes saludables y delegación plana',
+          detail: `Todos finalizaron en DONE, con profundidad 1 y sin ida y vuelta innecesario.`,
+          steps: [],
+          impactTokens: 0
+        });
+      }
+    }
+  }
+
   // WORKFLOW RULES (Agentes_IA) — Optional via toggle
   if (includeWorkflowRules) {
     const usedRag = (detail.skills || []).some(sk => sk.name === 'rag-json');
@@ -2124,7 +2405,7 @@ function analyzeSessionPractices(detail, { includeWorkflowRules = true } = {}) {
     }
 
     const mapReadSteps = [];
-    let usedSubagent = false;
+    let usedSubagent = totalAgentNodes > 0;
     for (const s of llm) {
       for (const td of s.toolDetails || []) {
         if (td.isSubagent) usedSubagent = true;
@@ -2155,7 +2436,7 @@ function analyzeSessionPractices(detail, { includeWorkflowRules = true } = {}) {
         steps: [],
         impactTokens: 0
       });
-    } else if (llmCount >= 18) {
+    } else if (llmCount >= 18 && !isChildSession) {
       score -= 8;
       alerts.push({
         ruleId: 'wf_subagents',
@@ -2180,6 +2461,7 @@ function analyzeSessionPractices(detail, { includeWorkflowRules = true } = {}) {
     cacheHitPct,
     avgNetPerStep,
     peakStepContext: peakStep ? peakStep.ctx : 0,
+    subagentSummary,
     goods,
     alerts
   };
@@ -2198,6 +2480,22 @@ function buildCompareVerdict(detailA, diagA, detailB, diagB) {
   }
 
   const reasons = [];
+
+  // 0. Prioritize Subagents flipped verdict (parent looks cheaper, consolidated is higher)
+  const consA = (diagA.subagentSummary && diagA.subagentSummary.consolidatedTotalTokens) || detailA.totalTokens;
+  const consB = (diagB.subagentSummary && diagB.subagentSummary.consolidatedTotalTokens) || detailB.totalTokens;
+  const delA = (diagA.subagentSummary && diagA.subagentSummary.delegatedTotalTokens) || 0;
+  const delB = (diagB.subagentSummary && diagB.subagentSummary.delegatedTotalTokens) || 0;
+  const subagentsFlipped = (delA > 0 || delB > 0)
+    && ((diffNet < 0 && consA > consB) || (diffNet > 0 && consA < consB));
+  if (subagentsFlipped) {
+    const cheaperParent = diffNet < 0 ? 'A' : 'B';
+    const higherCons = consA > consB ? 'A' : 'B';
+    reasons.push({
+      tag: 'Subagentes',
+      text: `Aunque el padre de ${cheaperParent} parece más liviano, al sumar subagentes ${higherCons} termina consumiendo más (${consA.toLocaleString('es-AR')} vs ${consB.toLocaleString('es-AR')} tok consolidados).`
+    });
+  }
 
   // 1. Steps difference
   const stepDiff = detailA.llmSteps - detailB.llmSteps;
@@ -2232,7 +2530,15 @@ function buildCompareVerdict(detailA, diagA, detailB, diagB) {
     });
   }
 
-  // 4. Alerts difference
+  // 4. Subagents delegated gap (if not already added as flipped)
+  if (!subagentsFlipped && (delA > 0 || delB > 0) && Math.abs(delA - delB) >= 20000 && reasons.length < 3) {
+    reasons.push({
+      tag: 'Subagentes',
+      text: `Consumo delegado en subagentes: A ${delA.toLocaleString('es-AR')} tok vs B ${delB.toLocaleString('es-AR')} tok (consolidado: ${consA.toLocaleString('es-AR')} vs ${consB.toLocaleString('es-AR')}).`
+    });
+  }
+
+  // 5. Alerts difference
   if (diagA.alerts.length !== diagB.alerts.length && reasons.length < 3) {
     const cleaner = diagA.alerts.length < diagB.alerts.length ? 'A' : 'B';
     const noisier = cleaner === 'A' ? 'B' : 'A';
@@ -2334,7 +2640,7 @@ function buildComparePayload(idA, idB, { includeWorkflowRules = true } = {}) {
       toolCalls: s.toolCalls
     }));
 
-  const slimMeta = (d) => ({
+  const slimMeta = (d, dg) => ({
     id: d.id,
     firstPrompt: d.firstPrompt,
     updatedAt: d.updatedAt,
@@ -2346,13 +2652,14 @@ function buildComparePayload(idA, idB, { includeWorkflowRules = true } = {}) {
     totalTokens: d.totalTokens,
     totalWithCacheTokens: d.totalWithCacheTokens,
     llmSteps: d.llmSteps,
-    totalSteps: d.totalSteps
+    totalSteps: d.totalSteps,
+    subagents: dg ? dg.subagentSummary : null
   });
 
   return {
     includeWorkflowRules,
-    a: { meta: slimMeta(detailA), diagnostics: diagA, curve: slimCurve(detailA) },
-    b: { meta: slimMeta(detailB), diagnostics: diagB, curve: slimCurve(detailB) },
+    a: { meta: slimMeta(detailA, diagA), diagnostics: diagA, curve: slimCurve(detailA) },
+    b: { meta: slimMeta(detailB, diagB), diagnostics: diagB, curve: slimCurve(detailB) },
     diff: {
       metrics,
       toolsDiff,
@@ -2472,9 +2779,13 @@ const server = http.createServer(async (req, res) => {
         const dg = side.diagnostics;
         const alertsTxt = dg.alerts.map(a => a.title).join('; ') || 'ninguna';
         const goodsTxt = dg.goods.map(g => g.title).join('; ') || 'ninguna';
+        const ss = dg.subagentSummary;
+        const subLine = ss && (ss.totalNodes > 0 || ss.isChildSession)
+          ? `\n  subagentes: ${ss.isChildSession ? 'sesión hija | ' : ''}${ss.totalNodes} nodo(s), prof=${ss.maxDepth}, delegados=${ss.delegatedTotalTokens} tok (caché=${ss.delegatedCacheHitPct}%), consolidado=${ss.consolidatedTotalTokens} tok, errores=${ss.errorCount}`
+          : '';
         return [
           `${label}: ID=${m.id.slice(0, 8)} | score=${dg.score}/100 (${dg.grade}) | modelos=${m.models.join(',') || 'n/a'}`,
-          `  pasos_llm=${m.llmSteps} | In+Out=${m.totalTokens} | c/Caché=${m.totalWithCacheTokens} | cache_hit=${dg.cacheHitPct}% | tok/paso=${dg.avgNetPerStep}`,
+          `  pasos_llm=${m.llmSteps} | In+Out=${m.totalTokens} | c/Caché=${m.totalWithCacheTokens} | cache_hit=${dg.cacheHitPct}% | tok/paso=${dg.avgNetPerStep}${subLine}`,
           `  primer_prompt="${m.firstPrompt.slice(0, 150)}"`,
           `  buenas_practicas=[${goodsTxt}]`,
           `  alertas=[${alertsTxt}]`
