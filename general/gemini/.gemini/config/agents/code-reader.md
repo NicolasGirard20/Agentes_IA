@@ -29,8 +29,8 @@ Follow `.agents\rules\coding-rules.json` (the `search` block: `prefer_rag_json`,
    - If `rag-json` is unavailable or fails (skill missing, Qdrant down [exit `10`], missing `OPENROUTER_API_KEY` [exit `2`], missing `.venv`, or error), fall back cleanly to direct targeted search.
 2. **Direct targeted search:**
    - Best when exact paths, directories, or symbol names are already provided, for exact string/regex/error lookups, small projects, or when `rag-json` is unavailable. If direct search exceeds `max_files_before_rag` (default `2`) without finding the target, switch to `rag-json`.
-   - Use scoped read-only PowerShell commands via `run_command` (`rg`, `Select-String`, `Get-ChildItem`) excluding noisy dirs (`node_modules`, `.git`, `dist`, `build`, `.venv`, `__pycache__`, `bin`, `obj`).
-   - Once exact target paths are confirmed, batch independent `read_file` calls in parallel in a single turn. Do not speculate paths or over-read unrelated files.
+   - Use scoped read-only PowerShell commands via `run_command` (`rg`, `Select-String`, `Get-ChildItem`) excluding noisy dirs (`node_modules`, `.git`, `dist`, `build`, `.venv`, `__pycache__`, `bin`, `obj`) and cap large outputs (`Select-Object -First <N>`).
+   - Once exact target paths are confirmed, batch independent `read_file` calls in parallel in a single turn. Use `StartLine`/`EndLine` on large files instead of reading whole files when only signatures/contracts are needed. Do not speculate paths or over-read unrelated files.
 
 ## Output Contract
 

@@ -10,6 +10,8 @@ monitor-tokens/
 │   └── index.html          # UI (ex simulador/agy-tokens-v2.html)
 ├── src/
 │   └── server.js           # Servidor HTTP + API (sin dependencias externas)
+├── agy-bridge.js           # Puente HTTP en el host hacia el CLI `agy`
+├── up.js                   # Launcher multiplataforma: levanta Docker + agy-bridge
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .dockerignore
@@ -19,10 +21,14 @@ monitor-tokens/
 
 ## Uso rápido
 
-1. (Opcional) Copiá `.env.example` a `.env` y ajustá `PORT` o `AGY_BRAIN_HOST_DIR` si tu carpeta `brain` está en otra ruta.
-2. Levantá el contenedor desde esta carpeta:
+1. (Opcional) Copiá `.env.example` a `.env` si querés cambiar `PORT`, `LIGHT_MODEL` o `AGY_BRAIN_HOST_DIR`. Por defecto `docker-compose.yml` detecta automáticamente la carpeta `brain` usando `$HOME` (Linux/macOS) o `%USERPROFILE%` (Windows).
+2. Levantá el contenedor (funciona igual en Linux y Windows). Con `up.js` se levanta el contenedor **y** también inicia automáticamente el puente `agy-bridge` en segundo plano si no está corriendo:
 
 ```bash
+# Recomendado (levanta Docker + puente agy-bridge)
+node monitor-tokens/up.js
+
+# O directo con Docker Compose (sin iniciar agy-bridge automáticamente)
 cd monitor-tokens
 docker compose up -d --build
 ```
@@ -53,7 +59,8 @@ Esta versión prioriza una imagen minimalista (`node:22-alpine`, usuario no-root
 - **Funciones opcionales que requieren `agy` CLI en el entorno**:
   - `agy models`: degrada automáticamente a **"solo historial"** si el binario no está presente.
   - Botón **Análisis Cualitativo Bajo Demanda (`agy liviano`)**: requiere tener `agy` instalado y autenticado (o delegarlo a un bridge en el host).
-      - Ejecutar el bride en segundo plan en el host: `node monitor-tokens/agy-bridge.js`
+    - **Automático**: `node monitor-tokens/up.js` lo inicia en segundo plano (puerto `3738`, o `AGY_BRIDGE_PORT`) si no está activo, guarda el log en el directorio temporal del SO (`agy-bridge.log`) y muestra el PID junto al comando para detenerlo (`kill <pid>` en Linux/macOS o `taskkill /PID <pid> /F` en Windows).
+    - **Manual**: si levantás directo con `docker compose up`, ejecutá el bridge en el host: `node monitor-tokens/agy-bridge.js`
 
 ## Ejecución local sin Docker
 

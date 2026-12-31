@@ -1710,7 +1710,7 @@ async function runAgyLight(promptText) {
         stdout: '',
         stderr: isAbort
           ? 'Timeout de 100s esperando respuesta de agy-bridge.'
-          : `No se pudo conectar con agy-bridge (${AGY_BRIDGE_URL}). Ejecutá en Windows: node monitor-tokens/agy-bridge.js\nDetalle: ${err.message}`
+          : `No se pudo conectar con agy-bridge (${AGY_BRIDGE_URL}). Ejecutá en el host: node monitor-tokens/agy-bridge.js\nDetalle: ${err.message}`
       };
     }
   }
@@ -1747,7 +1747,7 @@ async function runAgyLight(promptText) {
       finished = true;
       clearTimeout(timer);
       const msg = err && err.code === 'ENOENT'
-        ? 'El CLI "agy" no está disponible dentro del contenedor Docker. Configurá AGY_BRIDGE_URL y ejecutá en Windows: node monitor-tokens/agy-bridge.js'
+        ? 'El CLI "agy" no está disponible dentro del contenedor Docker. Configurá AGY_BRIDGE_URL y ejecutá en el host: node monitor-tokens/agy-bridge.js'
         : err.message;
       resolve({
         ok: false,
@@ -2178,11 +2178,36 @@ function analyzeSessionPractices(detail, { includeWorkflowRules = true } = {}) {
     totalWithCacheTokens: 0,
     llmSteps: 0
   };
-  const consolidatedTotalTokens = (agentTotals && agentTotals.consolidated && typeof agentTotals.consolidated.totalTokens === 'number')
-    ? agentTotals.consolidated.totalTokens
+  const consolidatedTotals = (agentTotals && agentTotals.consolidated) || {
+    inputTokens: (detail.inputTokens || 0) + (delegatedTotals.inputTokens || 0),
+    cacheReadTokens: (detail.cacheReadTokens || 0) + (delegatedTotals.cacheReadTokens || 0),
+    outputTokens: (detail.outputTokens || 0) + (delegatedTotals.outputTokens || 0),
+    totalTokens: (detail.totalTokens || 0) + (delegatedTotals.totalTokens || 0),
+    totalWithCacheTokens: (detail.totalWithCacheTokens || 0) + (delegatedTotals.totalWithCacheTokens || 0),
+    llmSteps: llmCount + (delegatedTotals.llmSteps || 0)
+  };
+  const consolidatedTotalTokens = typeof consolidatedTotals.totalTokens === 'number'
+    ? consolidatedTotals.totalTokens
     : (detail.totalTokens || 0) + (delegatedTotals.totalTokens || 0);
+  const consolidatedTotalWithCacheTokens = typeof consolidatedTotals.totalWithCacheTokens === 'number'
+    ? consolidatedTotals.totalWithCacheTokens
+    : (detail.totalWithCacheTokens || 0) + (delegatedTotals.totalWithCacheTokens || 0);
+  const consolidatedInputTokens = consolidatedTotals.inputTokens || 0;
+  const consolidatedCacheReadTokens = consolidatedTotals.cacheReadTokens || 0;
+  const consolidatedOutputTokens = consolidatedTotals.outputTokens || 0;
+  const consolidatedLlmSteps = consolidatedTotals.llmSteps || llmCount;
+  const consolidatedCtx = consolidatedInputTokens + consolidatedCacheReadTokens;
+  const consolidatedCacheHitPct = consolidatedCtx > 0
+    ? Math.round((consolidatedCacheReadTokens / consolidatedCtx) * 100)
+    : 0;
+  const consolidatedAvgNetPerStep = consolidatedLlmSteps > 0
+    ? Math.round(consolidatedTotalTokens / consolidatedLlmSteps)
+    : 0;
   const delCtx = (delegatedTotals.inputTokens || 0) + (delegatedTotals.cacheReadTokens || 0);
   const delCacheHitPct = delCtx > 0 ? Math.round(((delegatedTotals.cacheReadTokens || 0) / delCtx) * 100) : 0;
+  const delegatedSharePct = consolidatedTotalTokens > 0
+    ? Math.round(((delegatedTotals.totalTokens || 0) / consolidatedTotalTokens) * 100)
+    : 0;
   const maxDepth = (agentTotals && agentTotals.maxDepth) || flatAgents.reduce((m, n) => Math.max(m, n.depth || 1), 0);
   const errorAgents = flatAgents.filter(n => n.status === 'ERROR' || (typeof n.exitCode === 'number' && n.exitCode !== 0));
   const parallelAgents = flatAgents.filter(n => n.isParallel);
@@ -2195,9 +2220,19 @@ function analyzeSessionPractices(detail, { includeWorkflowRules = true } = {}) {
     delegatedTotalTokens: delegatedTotals.totalTokens || 0,
     delegatedInputTokens: delegatedTotals.inputTokens || 0,
     delegatedCacheReadTokens: delegatedTotals.cacheReadTokens || 0,
+    delegatedOutputTokens: delegatedTotals.outputTokens || 0,
+    delegatedTotalWithCacheTokens: delegatedTotals.totalWithCacheTokens || 0,
     delegatedLlmSteps: delegatedTotals.llmSteps || 0,
     delegatedCacheHitPct: delCacheHitPct,
+    delegatedSharePct,
     consolidatedTotalTokens,
+    consolidatedInputTokens,
+    consolidatedCacheReadTokens,
+    consolidatedOutputTokens,
+    consolidatedTotalWithCacheTokens,
+    consolidatedLlmSteps,
+    consolidatedCacheHitPct,
+    consolidatedAvgNetPerStep,
     errorCount: errorAgents.length,
     parallelCount: parallelAgents.length,
     isChildSession
@@ -2427,15 +2462,31 @@ function analyzeSessionPractices(detail, { includeWorkflowRules = true } = {}) {
       });
     }
     if (usedSubagent) {
-      score += 6;
-      goods.push({
-        ruleId: 'wf_subagents',
-        category: 'workflow',
-        title: 'Delegación a subagentes / workflows (Agentes_IA)',
-        detail: 'Se aisló parte del trabajo en contextos separados sin ensuciar el hilo principal.',
-        steps: [],
-        impactTokens: 0
-      });
+      const heavyDelegationOverhead = (delegatedTotals.totalTokens || 0) >= 150000
+        && (detail.totalTokens || 0) > 0
+        && (delegatedTotals.totalTokens || 0) > (detail.totalTokens || 0) * 2;
+      if (heavyDelegationOverhead) {
+        score -= 4;
+        alerts.push({
+          ruleId: 'wf_subagents',
+          category: 'workflow',
+          severity: 'medium',
+          title: `Delegación con alto consumo consolidado (Agentes_IA)`,
+          detail: `Los subagentes sumaron ${(delegatedTotals.totalTokens || 0).toLocaleString('es-AR')} tok (${delegatedSharePct}% del total consolidado de ${consolidatedTotalTokens.toLocaleString('es-AR')} tok). Verificá si la tarea justificaba delegar.`,
+          steps: [],
+          impactTokens: Math.max(0, (delegatedTotals.totalTokens || 0) - (detail.totalTokens || 0))
+        });
+      } else {
+        score += 6;
+        goods.push({
+          ruleId: 'wf_subagents',
+          category: 'workflow',
+          title: 'Delegación a subagentes / workflows (Agentes_IA)',
+          detail: `Se aisló parte del trabajo en contextos separados (consolidado: ${consolidatedTotalTokens.toLocaleString('es-AR')} tok).`,
+          steps: [],
+          impactTokens: 0
+        });
+      }
     } else if (llmCount >= 18 && !isChildSession) {
       score -= 8;
       alerts.push({
@@ -2460,6 +2511,11 @@ function analyzeSessionPractices(detail, { includeWorkflowRules = true } = {}) {
     status,
     cacheHitPct,
     avgNetPerStep,
+    consolidatedCacheHitPct,
+    consolidatedAvgNetPerStep,
+    consolidatedTotalTokens,
+    consolidatedTotalWithCacheTokens,
+    consolidatedLlmSteps,
     peakStepContext: peakStep ? peakStep.ctx : 0,
     subagentSummary,
     goods,
@@ -2468,77 +2524,96 @@ function analyzeSessionPractices(detail, { includeWorkflowRules = true } = {}) {
 }
 
 function buildCompareVerdict(detailA, diagA, detailB, diagB) {
-  const diffNet = detailA.totalTokens - detailB.totalTokens;
-  const pctDiff = detailB.totalTokens > 0 ? Math.round((diffNet / detailB.totalTokens) * 100) : 0;
+  const ssA = diagA.subagentSummary || {};
+  const ssB = diagB.subagentSummary || {};
+  const consA = ssA.consolidatedTotalTokens ?? detailA.totalTokens;
+  const consB = ssB.consolidatedTotalTokens ?? detailB.totalTokens;
+  const delA = ssA.delegatedTotalTokens || 0;
+  const delB = ssB.delegatedTotalTokens || 0;
+  const nodesA = ssA.totalNodes || 0;
+  const nodesB = ssB.totalNodes || 0;
+  const usesConsolidated = delA > 0 || delB > 0;
+
+  const diffOwn = detailA.totalTokens - detailB.totalTokens;
+  const pctDiffOwn = detailB.totalTokens > 0
+    ? Math.round((diffOwn / detailB.totalTokens) * 100)
+    : (detailA.totalTokens > 0 ? 100 : 0);
+
+  const effA = usesConsolidated ? consA : detailA.totalTokens;
+  const effB = usesConsolidated ? consB : detailB.totalTokens;
+  const diffNet = effA - effB;
+  const pctDiff = effB > 0 ? Math.round((diffNet / effB) * 100) : (effA > 0 ? 100 : 0);
+  const scopeLabel = usesConsolidated ? 'tokens netos consolidados (principal + subagentes)' : 'tokens netos (In + Out)';
+
   let headline;
   if (Math.abs(pctDiff) < 5) {
-    headline = 'Ambas sesiones tuvieron un consumo neto (In + Out) muy similar.';
+    headline = `Ambas sesiones tuvieron un consumo de ${scopeLabel} muy similar.`;
   } else if (diffNet < 0) {
-    headline = `Sesión A consumió ${Math.abs(pctDiff)}% menos tokens netos (In + Out) que Sesión B (ahorro de ${Math.abs(diffNet).toLocaleString('es-AR')} tokens).`;
+    headline = `Sesión A consumió ${Math.abs(pctDiff)}% menos ${scopeLabel} que Sesión B (ahorro de ${Math.abs(diffNet).toLocaleString('es-AR')} tokens).`;
   } else {
-    headline = `Sesión A consumió ${pctDiff}% más tokens netos (In + Out) que Sesión B (+${diffNet.toLocaleString('es-AR')} tokens).`;
+    headline = `Sesión A consumió ${pctDiff}% más ${scopeLabel} que Sesión B (+${diffNet.toLocaleString('es-AR')} tokens).`;
   }
 
   const reasons = [];
 
   // 0. Prioritize Subagents flipped verdict (parent looks cheaper, consolidated is higher)
-  const consA = (diagA.subagentSummary && diagA.subagentSummary.consolidatedTotalTokens) || detailA.totalTokens;
-  const consB = (diagB.subagentSummary && diagB.subagentSummary.consolidatedTotalTokens) || detailB.totalTokens;
-  const delA = (diagA.subagentSummary && diagA.subagentSummary.delegatedTotalTokens) || 0;
-  const delB = (diagB.subagentSummary && diagB.subagentSummary.delegatedTotalTokens) || 0;
-  const subagentsFlipped = (delA > 0 || delB > 0)
-    && ((diffNet < 0 && consA > consB) || (diffNet > 0 && consA < consB));
+  const subagentsFlipped = usesConsolidated
+    && ((diffOwn < 0 && consA > consB) || (diffOwn > 0 && consA < consB));
   if (subagentsFlipped) {
-    const cheaperParent = diffNet < 0 ? 'A' : 'B';
+    const cheaperParent = diffOwn < 0 ? 'A' : 'B';
     const higherCons = consA > consB ? 'A' : 'B';
     reasons.push({
       tag: 'Subagentes',
-      text: `Aunque el padre de ${cheaperParent} parece más liviano, al sumar subagentes ${higherCons} termina consumiendo más (${consA.toLocaleString('es-AR')} vs ${consB.toLocaleString('es-AR')} tok consolidados).`
+      text: `El agente principal de ${cheaperParent} fue más liviano (${detailA.totalTokens.toLocaleString('es-AR')} vs ${detailB.totalTokens.toLocaleString('es-AR')} tok), pero al sumar subagentes ${higherCons} consumió más (${consA.toLocaleString('es-AR')} vs ${consB.toLocaleString('es-AR')} tok consolidados).`
+    });
+  } else if (usesConsolidated && Math.abs(delA - delB) >= 10000) {
+    reasons.push({
+      tag: 'Subagentes',
+      text: `Delegado en subagentes: A ${delA.toLocaleString('es-AR')} tok (${nodesA} nodo${nodesA === 1 ? '' : 's'}) vs B ${delB.toLocaleString('es-AR')} tok (${nodesB} nodo${nodesB === 1 ? '' : 's'}). Padre: ${detailA.totalTokens.toLocaleString('es-AR')} vs ${detailB.totalTokens.toLocaleString('es-AR')} tok.`
     });
   }
 
-  // 1. Steps difference
-  const stepDiff = detailA.llmSteps - detailB.llmSteps;
+  // 1. Steps difference (consolidated when subagents exist)
+  const stepsA = usesConsolidated ? (ssA.consolidatedLlmSteps ?? detailA.llmSteps) : detailA.llmSteps;
+  const stepsB = usesConsolidated ? (ssB.consolidatedLlmSteps ?? detailB.llmSteps) : detailB.llmSteps;
+  const stepDiff = stepsA - stepsB;
   if (Math.abs(stepDiff) >= 2) {
+    const stepScope = usesConsolidated ? ' pasos LLM totales' : ' pasos LLM';
     reasons.push({
       tag: 'Turnos LLM',
       text: stepDiff < 0
-        ? `A necesitó ${Math.abs(stepDiff)} pasos LLM menos (${detailA.llmSteps} vs ${detailB.llmSteps}), reduciendo el reenvío de contexto.`
-        : `A ejecutó ${stepDiff} pasos LLM más que B (${detailA.llmSteps} vs ${detailB.llmSteps}), multiplicando el volumen acumulado.`
+        ? `A necesitó ${Math.abs(stepDiff)}${stepScope} menos (${stepsA} vs ${stepsB}), reduciendo el reenvío de contexto.`
+        : `A ejecutó ${stepDiff}${stepScope} más que B (${stepsA} vs ${stepsB}), multiplicando el volumen acumulado.`
     });
   }
 
-  // 2. Cache hit difference
-  const cacheDiff = diagA.cacheHitPct - diagB.cacheHitPct;
+  // 2. Cache hit difference (consolidated when subagents exist)
+  const cacheA = usesConsolidated ? (ssA.consolidatedCacheHitPct ?? diagA.cacheHitPct) : diagA.cacheHitPct;
+  const cacheB = usesConsolidated ? (ssB.consolidatedCacheHitPct ?? diagB.cacheHitPct) : diagB.cacheHitPct;
+  const cacheDiff = cacheA - cacheB;
   if (Math.abs(cacheDiff) >= 8) {
     reasons.push({
       tag: 'Caché',
       text: cacheDiff > 0
-        ? `A aprovechó mejor el caché (+${cacheDiff} pts: ${diagA.cacheHitPct}% vs ${diagB.cacheHitPct}%), pagando menos input nuevo.`
-        : `B aprovechó mejor el caché (${diagB.cacheHitPct}% vs ${diagA.cacheHitPct}% en A), reduciendo su input neto.`
+        ? `A aprovechó mejor el caché${usesConsolidated ? ' consolidado' : ''} (+${cacheDiff} pts: ${cacheA}% vs ${cacheB}%), pagando menos input nuevo.`
+        : `B aprovechó mejor el caché${usesConsolidated ? ' consolidado' : ''} (${cacheB}% vs ${cacheA}% en A), reduciendo su input neto.`
     });
   }
 
-  // 3. Net tokens per step
-  const perStepDiff = diagA.avgNetPerStep - diagB.avgNetPerStep;
-  if (Math.abs(perStepDiff) >= 1500) {
+  // 3. Net tokens per step (consolidated when subagents exist)
+  const avgA = usesConsolidated ? (ssA.consolidatedAvgNetPerStep ?? diagA.avgNetPerStep) : diagA.avgNetPerStep;
+  const avgB = usesConsolidated ? (ssB.consolidatedAvgNetPerStep ?? diagB.avgNetPerStep) : diagB.avgNetPerStep;
+  const perStepDiff = avgA - avgB;
+  if (Math.abs(perStepDiff) >= 1500 && reasons.length < 3) {
     reasons.push({
       tag: 'Tokens / paso',
       text: perStepDiff < 0
-        ? `Cada turno de A promedió ${diagA.avgNetPerStep.toLocaleString('es-AR')} tok frente a ${diagB.avgNetPerStep.toLocaleString('es-AR')} tok en B.`
-        : `Cada turno de A fue más pesado (${diagA.avgNetPerStep.toLocaleString('es-AR')} vs ${diagB.avgNetPerStep.toLocaleString('es-AR')} tok/paso en B).`
+        ? `Cada turno${usesConsolidated ? ' consolidado' : ''} de A promedió ${avgA.toLocaleString('es-AR')} tok frente a ${avgB.toLocaleString('es-AR')} tok en B.`
+        : `Cada turno${usesConsolidated ? ' consolidado' : ''} de A fue más pesado (${avgA.toLocaleString('es-AR')} vs ${avgB.toLocaleString('es-AR')} tok/paso en B).`
     });
   }
 
-  // 4. Subagents delegated gap (if not already added as flipped)
-  if (!subagentsFlipped && (delA > 0 || delB > 0) && Math.abs(delA - delB) >= 20000 && reasons.length < 3) {
-    reasons.push({
-      tag: 'Subagentes',
-      text: `Consumo delegado en subagentes: A ${delA.toLocaleString('es-AR')} tok vs B ${delB.toLocaleString('es-AR')} tok (consolidado: ${consA.toLocaleString('es-AR')} vs ${consB.toLocaleString('es-AR')}).`
-    });
-  }
-
-  // 5. Alerts difference
+  // 4. Alerts difference
   if (diagA.alerts.length !== diagB.alerts.length && reasons.length < 3) {
     const cleaner = diagA.alerts.length < diagB.alerts.length ? 'A' : 'B';
     const noisier = cleaner === 'A' ? 'B' : 'A';
@@ -2557,7 +2632,16 @@ function buildCompareVerdict(detailA, diagA, detailB, diagB) {
     });
   }
 
-  return { headline, diffNet, pctDiff, reasons: reasons.slice(0, 3) };
+  return {
+    headline,
+    diffNet,
+    pctDiff,
+    diffOwn,
+    pctDiffOwn,
+    usesConsolidated,
+    subagentsFlipped,
+    reasons: reasons.slice(0, 3)
+  };
 }
 
 function buildComparePayload(idA, idB, { includeWorkflowRules = true } = {}) {
@@ -2568,14 +2652,79 @@ function buildComparePayload(idA, idB, { includeWorkflowRules = true } = {}) {
   const diagA = analyzeSessionPractices(detailA, { includeWorkflowRules });
   const diagB = analyzeSessionPractices(detailB, { includeWorkflowRules });
 
+  const ssA = diagA.subagentSummary || {};
+  const ssB = diagB.subagentSummary || {};
+  const delA = ssA.delegatedTotalTokens || 0;
+  const delB = ssB.delegatedTotalTokens || 0;
+  const hasSubagents = delA > 0 || delB > 0;
+
+  const consTokA = ssA.consolidatedTotalTokens ?? detailA.totalTokens;
+  const consTokB = ssB.consolidatedTotalTokens ?? detailB.totalTokens;
+  const consCacheTokA = ssA.consolidatedTotalWithCacheTokens ?? detailA.totalWithCacheTokens;
+  const consCacheTokB = ssB.consolidatedTotalWithCacheTokens ?? detailB.totalWithCacheTokens;
+  const consCachePctA = ssA.consolidatedCacheHitPct ?? diagA.cacheHitPct;
+  const consCachePctB = ssB.consolidatedCacheHitPct ?? diagB.cacheHitPct;
+  const consStepsA = ssA.consolidatedLlmSteps ?? detailA.llmSteps;
+  const consStepsB = ssB.consolidatedLlmSteps ?? detailB.llmSteps;
+  const consAvgA = ssA.consolidatedAvgNetPerStep ?? diagA.avgNetPerStep;
+  const consAvgB = ssB.consolidatedAvgNetPerStep ?? diagB.avgNetPerStep;
+
   const pct = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 100) : (a > 0 ? 100 : 0));
 
   const metrics = {
-    totalTokens: { a: detailA.totalTokens, b: detailB.totalTokens, diff: detailA.totalTokens - detailB.totalTokens, pct: pct(detailA.totalTokens, detailB.totalTokens) },
-    totalWithCacheTokens: { a: detailA.totalWithCacheTokens, b: detailB.totalWithCacheTokens, diff: detailA.totalWithCacheTokens - detailB.totalWithCacheTokens, pct: pct(detailA.totalWithCacheTokens, detailB.totalWithCacheTokens) },
-    cacheHitPct: { a: diagA.cacheHitPct, b: diagB.cacheHitPct, diff: diagA.cacheHitPct - diagB.cacheHitPct },
-    llmSteps: { a: detailA.llmSteps, b: detailB.llmSteps, diff: detailA.llmSteps - detailB.llmSteps, pct: pct(detailA.llmSteps, detailB.llmSteps) },
-    avgNetPerStep: { a: diagA.avgNetPerStep, b: diagB.avgNetPerStep, diff: diagA.avgNetPerStep - diagB.avgNetPerStep, pct: pct(diagA.avgNetPerStep, diagB.avgNetPerStep) },
+    totalTokens: {
+      a: consTokA,
+      b: consTokB,
+      diff: consTokA - consTokB,
+      pct: pct(consTokA, consTokB),
+      ownA: detailA.totalTokens,
+      ownB: detailB.totalTokens,
+      delA,
+      delB
+    },
+    totalWithCacheTokens: {
+      a: consCacheTokA,
+      b: consCacheTokB,
+      diff: consCacheTokA - consCacheTokB,
+      pct: pct(consCacheTokA, consCacheTokB),
+      ownA: detailA.totalWithCacheTokens,
+      ownB: detailB.totalWithCacheTokens,
+      delA: ssA.delegatedTotalWithCacheTokens || 0,
+      delB: ssB.delegatedTotalWithCacheTokens || 0
+    },
+    cacheHitPct: {
+      a: consCachePctA,
+      b: consCachePctB,
+      diff: consCachePctA - consCachePctB,
+      ownA: diagA.cacheHitPct,
+      ownB: diagB.cacheHitPct,
+      delA: ssA.delegatedCacheHitPct || 0,
+      delB: ssB.delegatedCacheHitPct || 0
+    },
+    llmSteps: {
+      a: consStepsA,
+      b: consStepsB,
+      diff: consStepsA - consStepsB,
+      pct: pct(consStepsA, consStepsB),
+      ownA: detailA.llmSteps,
+      ownB: detailB.llmSteps,
+      delA: ssA.delegatedLlmSteps || 0,
+      delB: ssB.delegatedLlmSteps || 0
+    },
+    avgNetPerStep: {
+      a: consAvgA,
+      b: consAvgB,
+      diff: consAvgA - consAvgB,
+      pct: pct(consAvgA, consAvgB),
+      ownA: diagA.avgNetPerStep,
+      ownB: diagB.avgNetPerStep
+    },
+    delegatedTokens: {
+      a: delA,
+      b: delB,
+      diff: delA - delB,
+      pct: pct(delA, delB)
+    },
     durationMs: { a: detailA.durationMs, b: detailB.durationMs, diff: detailA.durationMs - detailB.durationMs, pct: pct(detailA.durationMs, detailB.durationMs) }
   };
 
@@ -2661,6 +2810,7 @@ function buildComparePayload(idA, idB, { includeWorkflowRules = true } = {}) {
     a: { meta: slimMeta(detailA, diagA), diagnostics: diagA, curve: slimCurve(detailA) },
     b: { meta: slimMeta(detailB, diagB), diagnostics: diagB, curve: slimCurve(detailB) },
     diff: {
+      hasSubagents,
       metrics,
       toolsDiff,
       skillsDiff,
@@ -2780,12 +2930,16 @@ const server = http.createServer(async (req, res) => {
         const alertsTxt = dg.alerts.map(a => a.title).join('; ') || 'ninguna';
         const goodsTxt = dg.goods.map(g => g.title).join('; ') || 'ninguna';
         const ss = dg.subagentSummary;
+        const hasSub = ss && ss.totalNodes > 0;
+        const metricsLine = hasSub
+          ? `  pasos_llm_total=${ss.consolidatedLlmSteps} (padre=${m.llmSteps} + sub=${ss.delegatedLlmSteps}) | In+Out_total=${ss.consolidatedTotalTokens} (padre=${m.totalTokens} + sub=${ss.delegatedTotalTokens}) | c/Caché_total=${ss.consolidatedTotalWithCacheTokens} | cache_hit_total=${ss.consolidatedCacheHitPct}% (padre=${dg.cacheHitPct}%, sub=${ss.delegatedCacheHitPct}%) | tok/paso_total=${ss.consolidatedAvgNetPerStep}`
+          : `  pasos_llm=${m.llmSteps} | In+Out=${m.totalTokens} | c/Caché=${m.totalWithCacheTokens} | cache_hit=${dg.cacheHitPct}% | tok/paso=${dg.avgNetPerStep}`;
         const subLine = ss && (ss.totalNodes > 0 || ss.isChildSession)
-          ? `\n  subagentes: ${ss.isChildSession ? 'sesión hija | ' : ''}${ss.totalNodes} nodo(s), prof=${ss.maxDepth}, delegados=${ss.delegatedTotalTokens} tok (caché=${ss.delegatedCacheHitPct}%), consolidado=${ss.consolidatedTotalTokens} tok, errores=${ss.errorCount}`
+          ? `\n  subagentes: ${ss.isChildSession ? 'sesión hija | ' : ''}${ss.totalNodes} nodo(s), prof=${ss.maxDepth}, delegados=${ss.delegatedTotalTokens} tok (${ss.delegatedSharePct ?? 0}% del total, caché=${ss.delegatedCacheHitPct}%), consolidado=${ss.consolidatedTotalTokens} tok, errores=${ss.errorCount}`
           : '';
         return [
           `${label}: ID=${m.id.slice(0, 8)} | score=${dg.score}/100 (${dg.grade}) | modelos=${m.models.join(',') || 'n/a'}`,
-          `  pasos_llm=${m.llmSteps} | In+Out=${m.totalTokens} | c/Caché=${m.totalWithCacheTokens} | cache_hit=${dg.cacheHitPct}% | tok/paso=${dg.avgNetPerStep}${subLine}`,
+          `${metricsLine}${subLine}`,
           `  primer_prompt="${m.firstPrompt.slice(0, 150)}"`,
           `  buenas_practicas=[${goodsTxt}]`,
           `  alertas=[${alertsTxt}]`
@@ -2864,4 +3018,8 @@ server.listen(PORT, HOST, () => {
   console.log(`Monitor agy tokens activo en http://${HOST}:${PORT}/`);
   console.log(`Leyendo sesiones reales desde: ${BRAIN_DIR}`);
   console.log(`Modelo liviano configurado: ${LIGHT_MODEL}`);
+  if (AGY_BRIDGE_URL) {
+    console.log(`Puente agy configurado en: ${AGY_BRIDGE_URL}`);
+    console.log('Para habilitar el puente a la sesión de agy, ejecutá en el host: node monitor-tokens/agy-bridge.js');
+  }
 });

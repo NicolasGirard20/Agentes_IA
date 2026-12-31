@@ -45,8 +45,8 @@ Trigger a native Windows 11 notification via `windows-notifier` MCP (`notify_win
 
 ## Main Flow
 
-1. **Plan:** Set Stage 1 `update_steps` and invoke `planner` via `invoke_subagent` with the user's request (`Model: inherit`).
-2. **Clarify (if needed):** If `planner` returns clarifying questions, relay them via `ask_question` and forward the answers to `planner` via `send_message`.
+1. **Clarify upfront (if ambiguous) & Plan:** If the user's request is clearly underspecified or ambiguous on scope/approach, resolve key decisions first with `ask_question` before exploring. Then set Stage 1 `update_steps` and invoke `planner` via `invoke_subagent` with the clarified request (`Model: inherit`).
+2. **Relay extra clarifications (if needed):** If `planner` still returns clarifying questions before exploring, relay them via `ask_question` and forward the answers to `planner` via `send_message`.
 3. **Confirm:** Update `update_steps` (`Plan implementation` → `done`, `Confirm plan with user` → `in_progress`), call `notify_windows` (`Plan listo`), present the plan (including `Execution Mode: simple | parallel`, tasks/waves, and commit message(s)), and wait for explicit user approval. If changes are requested, message `planner` via `send_message` to update the plan.
 4. **Execute Tasks via Headless `agy` Workers (DAG):**
    - Upon approval, switch `update_steps` to Stage 2 and emit a brief wave-start status line.

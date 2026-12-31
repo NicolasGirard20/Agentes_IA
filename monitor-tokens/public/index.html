@@ -2848,7 +2848,7 @@
         <!-- VEREDICTO COMPARATIVO AUTOMÁTICO -->
         <div class="verdict-card cmp-only" id="cmpVerdictCard">
           <div class="verdict-head">
-            <span class="pill-tag blue">VEREDICTO COMPARATIVO</span>
+            <span id="cmpVerdictBadge" class="pill-tag blue">VEREDICTO COMPARATIVO</span>
             <span id="cmpVerdictDelta" class="delta flat">-</span>
           </div>
           <div id="cmpVerdictHeadline" class="verdict-headline">Elegí dos sesiones para comparar consumo y prácticas.</div>
@@ -4603,6 +4603,14 @@
 
     // 1. Verdict
     const v = d.diff.verdict;
+    const hasSub = Boolean(d.diff.hasSubagents || v.usesConsolidated);
+    const vBadge = $('cmpVerdictBadge');
+    if (vBadge) {
+      vBadge.textContent = hasSub
+        ? 'VEREDICTO COMPARATIVO · CONSOLIDADO (PADRE + SUBAGENTES)'
+        : 'VEREDICTO COMPARATIVO';
+      vBadge.className = hasSub ? 'pill-tag teal' : 'pill-tag blue';
+    }
     $('cmpVerdictHeadline').textContent = v.headline;
     const vd = $('cmpVerdictDelta');
     if (Math.abs(v.pctDiff) < 5) {
@@ -4622,14 +4630,29 @@
       </div>
     `).join('');
 
-    // 2. 6 Delta Cards
+    // 2. 6 Delta Cards (consolidado: principal + subagentes cuando existen)
     const m = d.diff.metrics;
+    const tokBreakdown = hasSub
+      ? `Padre: ${fmtCompact(m.totalTokens.ownA)}/${fmtCompact(m.totalTokens.ownB)} · Sub: ${fmtCompact(m.totalTokens.delA || 0)}/${fmtCompact(m.totalTokens.delB || 0)}`
+      : `${m.totalTokens.diff >= 0 ? '+' : ''}${fmtCompact(m.totalTokens.diff)}`;
+    const cacheTokBreakdown = hasSub
+      ? `Padre: ${fmtCompact(m.totalWithCacheTokens.ownA)}/${fmtCompact(m.totalWithCacheTokens.ownB)} · Sub: ${fmtCompact(m.totalWithCacheTokens.delA || 0)}/${fmtCompact(m.totalWithCacheTokens.delB || 0)}`
+      : `${m.totalWithCacheTokens.diff >= 0 ? '+' : ''}${fmtCompact(m.totalWithCacheTokens.diff)}`;
+    const cachePctBreakdown = hasSub
+      ? `Padre: ${m.cacheHitPct.ownA}%/${m.cacheHitPct.ownB}% · Sub: ${m.cacheHitPct.delA || 0}%/${m.cacheHitPct.delB || 0}%`
+      : 'A vs B';
+    const stepsBreakdown = hasSub
+      ? `Padre: ${m.llmSteps.ownA}/${m.llmSteps.ownB} · Sub: ${m.llmSteps.delA || 0}/${m.llmSteps.delB || 0}`
+      : `${m.llmSteps.diff >= 0 ? '+' : ''}${m.llmSteps.diff} pasos`;
+    const avgBreakdown = hasSub
+      ? `Padre: ${fmtCompact(m.avgNetPerStep.ownA)}/${fmtCompact(m.avgNetPerStep.ownB)}`
+      : `${m.avgNetPerStep.diff >= 0 ? '+' : ''}${fmtCompact(m.avgNetPerStep.diff)}`;
     const deltaCards = [
-      { label: 'Total In + Out', a: fmtCompact(m.totalTokens.a), b: fmtCompact(m.totalTokens.b), diff: m.totalTokens.pct, unit: '%', lowerBetter: true, rawDiff: `${m.totalTokens.diff >= 0 ? '+' : ''}${fmtCompact(m.totalTokens.diff)}` },
-      { label: 'Total c/ Caché', a: fmtCompact(m.totalWithCacheTokens.a), b: fmtCompact(m.totalWithCacheTokens.b), diff: m.totalWithCacheTokens.pct, unit: '%', lowerBetter: true, rawDiff: `${m.totalWithCacheTokens.diff >= 0 ? '+' : ''}${fmtCompact(m.totalWithCacheTokens.diff)}` },
-      { label: '% Cache Hit', a: `${m.cacheHitPct.a}%`, b: `${m.cacheHitPct.b}%`, diff: m.cacheHitPct.diff, unit: ' pts', lowerBetter: false, rawDiff: 'A vs B' },
-      { label: 'Pasos LLM', a: String(m.llmSteps.a), b: String(m.llmSteps.b), diff: m.llmSteps.pct, unit: '%', lowerBetter: true, rawDiff: `${m.llmSteps.diff >= 0 ? '+' : ''}${m.llmSteps.diff} pasos` },
-      { label: 'Tokens / Paso', a: fmtCompact(m.avgNetPerStep.a), b: fmtCompact(m.avgNetPerStep.b), diff: m.avgNetPerStep.pct, unit: '%', lowerBetter: true, rawDiff: `${m.avgNetPerStep.diff >= 0 ? '+' : ''}${fmtCompact(m.avgNetPerStep.diff)}` },
+      { label: hasSub ? 'Total In + Out (cons.)' : 'Total In + Out', a: fmtCompact(m.totalTokens.a), b: fmtCompact(m.totalTokens.b), diff: m.totalTokens.pct, unit: '%', lowerBetter: true, rawDiff: tokBreakdown },
+      { label: hasSub ? 'Total c/ Caché (cons.)' : 'Total c/ Caché', a: fmtCompact(m.totalWithCacheTokens.a), b: fmtCompact(m.totalWithCacheTokens.b), diff: m.totalWithCacheTokens.pct, unit: '%', lowerBetter: true, rawDiff: cacheTokBreakdown },
+      { label: hasSub ? '% Cache Hit (cons.)' : '% Cache Hit', a: `${m.cacheHitPct.a}%`, b: `${m.cacheHitPct.b}%`, diff: m.cacheHitPct.diff, unit: ' pts', lowerBetter: false, rawDiff: cachePctBreakdown },
+      { label: hasSub ? 'Pasos LLM (cons.)' : 'Pasos LLM', a: String(m.llmSteps.a), b: String(m.llmSteps.b), diff: m.llmSteps.pct, unit: '%', lowerBetter: true, rawDiff: stepsBreakdown },
+      { label: hasSub ? 'Tokens / Paso (cons.)' : 'Tokens / Paso', a: fmtCompact(m.avgNetPerStep.a), b: fmtCompact(m.avgNetPerStep.b), diff: m.avgNetPerStep.pct, unit: '%', lowerBetter: true, rawDiff: avgBreakdown },
       { label: 'Duración', a: fmtDuration(m.durationMs.a), b: fmtDuration(m.durationMs.b), diff: m.durationMs.pct, unit: '%', lowerBetter: true, rawDiff: 'tiempo total' }
     ];
     $('cmpDeltaGrid').innerHTML = deltaCards.map(c => {
@@ -4758,13 +4781,14 @@
       stEl.style.cssText = '';
     }
     const ss = dg.subagentSummary;
-    let subMeta = '';
+    let scoreLine = `Puntaje: ${dg.score} / 100 · Cache Hit ${dg.cacheHitPct}%`;
     if (ss && ss.totalNodes > 0) {
-      subMeta = ` · ${ss.totalNodes} subag. (+${fmtCompact(ss.delegatedTotalTokens)} del.)`;
+      const consCache = ss.consolidatedCacheHitPct ?? dg.cacheHitPct;
+      scoreLine = `Puntaje: ${dg.score} / 100 · Consolidado: ${fmtCompact(ss.consolidatedTotalTokens)} (${fmtCompact(sideObj.meta.totalTokens)} padre + ${fmtCompact(ss.delegatedTotalTokens)} en ${ss.totalNodes} subag.) · Caché cons. ${consCache}%`;
     } else if (ss && ss.isChildSession) {
-      subMeta = ' · Sesión hija';
+      scoreLine += ' · Sesión hija';
     }
-    $(`scoreText${side}`).textContent = `Puntaje: ${dg.score} / 100 · Cache Hit ${dg.cacheHitPct}%${subMeta}`;
+    $(`scoreText${side}`).textContent = scoreLine;
 
     const body = $(`practicesBody${side}`);
     const renderItems = (items, isGood) => {
